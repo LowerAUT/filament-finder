@@ -217,12 +217,10 @@ def fetch_bambu_lab_playwright():
         page.mouse.wheel(0, 2000)
         page.wait_for_timeout(1000)
 
-      page_title = page.title()
-      current_url = page.url
-      print(f"[Bambu Lab EU (Playwright)] Seitentitel: {page_title}")
-      print(f"[Bambu Lab EU (Playwright)] Aktuelle URL: {current_url}")
+      print(f"[Bambu Lab] Seitentitel: {page.title()}")
+      print(f"[Bambu Lab] Aktuelle URL: {page.url}")
 
-      # Produkt-Links einsammeln, die € ODER $ enthalten
+      # Produktkarten über den umschließenden Container des Links auslesen
       cards = page.evaluate("""() => {
                 const links = Array.from(document.querySelectorAll('a[href*="/products/"]'));
                 const seen = new Set();
@@ -230,35 +228,53 @@ def fetch_bambu_lab_playwright():
                 for (const a of links) {
                     const href = a.href;
                     if (seen.has(href)) continue;
-                    const text = (a.innerText || '').trim();
-                    if (!text || (!text.includes('€') && !text.includes('$'))) continue;
                     seen.add(href);
-                    items.push({ href, text });
+
+                    // Bis zu 4 Ebenen nach oben gehen, bis € oder $ im Container steht
+                    let el = a;
+                    let foundText = '';
+                    for (let i = 0; i < 4 && el; i++) {
+                        const t = (el.innerText || '').trim();
+                        if (t.includes('€') || t.includes('$')) {
+                            foundText = t;
+                            break;
+                        }
+                        el = el.parentElement;
+                    }
+                    if (foundText) {
+                        items.push({ href, text: foundText });
+                    }
                 }
-                return items;
+                return { totalLinks: seen.size, items };
             }""")
 
-      print(f"[Bambu Lab EU (Playwright)] Gefundene Preis-Links: {len(cards)}")
-      if cards:
+      total_links = cards["totalLinks"]
+      items = cards["items"]
+      print(
+          f"[Bambu Lab] Gefundene /products/-Links: {total_links} |"
+          f" Mit Preis: {len(items)}"
+      )
+      if items:
         print(
-            f"[Bambu Lab EU (Playwright)] Beispiel-Text:"
-            f" {repr(cards[0]['text'][:120])}"
+            f"[Bambu Lab] Beispiel-Karte: {repr(items[0]['text'][:150])}"
         )
 
       browser.close()
 
-    for card in cards:
+    for card in items:
       text = card["text"]
       lines = [line.strip() for line in text.splitlines() if line.strip()]
       if not lines:
         continue
 
-      title = lines[0]
+      # Erste Zeile nehmen, die ein Material enthält, sonst erste Zeile
+      title = next(
+          (line for line in lines if detect_material(line)), lines[0]
+      )
       material = detect_material(title) or detect_material(text)
       if not material:
         continue
 
-      # Preis in € oder $ extrahieren
       price_match = re.search(
           r"(\d+[.,]\d{2})\s*[€$]|[€$]\s*(\d+[.,]\d{2})", text
       )
@@ -271,11 +287,8 @@ def fetch_bambu_lab_playwright():
       if price < 5.0 or price > 150.0:
         continue
 
-      shop_label = (
-          "Bambu Lab US ($)"
-          if ("$" in text and "€" not in text)
-          else "Bambu Lab EU"
-      )
+      is_usd = "$" in text and "€" not in text
+      shop_label = "Bambu Lab US ($)" if is_usd else "Bambu Lab EU"
 
       weight_g = detect_weight_grams(title, text, 1000)
       price_per_kg = round((price / weight_g) * 1000, 2)
@@ -301,9 +314,9 @@ def fetch_bambu_lab_playwright():
           "updated_at": now_str,
       })
 
-    print(f"[Bambu Lab EU (Playwright)] {len(results)} Produkte geladen.")
+    print(f"[Bambu Lab] {len(results)} Produkte geladen.")
   except Exception as e:
-    print(f"[Bambu Lab EU (Playwright)] Fehler: {e}")
+    print(f"[Bambu Lab] Fehler: {e}")
 
   return results
 
