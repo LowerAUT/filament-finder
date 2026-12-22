@@ -9,7 +9,6 @@
   <title>Filament Radar (P1S)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    /* Schöne dünne Scrollbar für horizontale Chip-Leiste */
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
@@ -98,6 +97,10 @@
 
       <!-- Checkboxes -->
       <div class="flex flex-wrap gap-2 pt-0.5 text-xs">
+        <label class="flex items-center gap-1.5 bg-slate-950 border border-emerald-500/40 rounded-lg px-2.5 py-1.5 cursor-pointer select-none">
+          <input id="singleSpoolOnly" type="checkbox" checked class="accent-emerald-400">
+          <span class="text-emerald-200 font-medium">Nur 1 Spule</span>
+        </label>
         <label class="flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 cursor-pointer select-none">
           <input id="amsOnly" type="checkbox" class="accent-emerald-400">
           <span>Nur AMS</span>
@@ -146,7 +149,13 @@
     let selectedMaterial = '';
     let displayLimit = 60;
 
-    // Einfache Farbpunkt-Erkennung aus dem Farbnamen
+    // Erkennt Mehrpacks / Bundles / Staffelpreise
+    function isMultiPack(item) {
+      if ((item.weight_g || 0) > 1200) return true;
+      const text = `${item.name || ''} ${item.color || ''}`.toLowerCase();
+      return /\b(\d+\s*pack|\d+\s*rolls?|\d+\s*spools?|\d+\s*spulen|\d+\s*x\s*\d+|bundle|bulk|multi|value\s*pack|combo|kit|set)\b/.test(text);
+    }
+
     function detectColorDot(colorName) {
       const c = (colorName || '').toLowerCase();
       if (c.includes('black') || c.includes('schwarz') || c.includes('charcoal')) return '#1e293b';
@@ -166,7 +175,6 @@
       return null;
     }
 
-    // Preis-Ampel für €/kg
     function getPriceClass(priceKg) {
       if (typeof priceKg !== 'number') return 'text-slate-300';
       if (priceKg <= 15) return 'text-emerald-400';
@@ -251,6 +259,7 @@
       const brand = document.getElementById('brandFilter').value;
       const sort = document.getElementById('sortFilter').value;
       const maxPrice = parseFloat(document.getElementById('maxPriceSlider').value);
+      const singleSpoolOnly = document.getElementById('singleSpoolOnly').checked;
       const amsOnly = document.getElementById('amsOnly').checked;
       const refillOnly = document.getElementById('refillOnly').checked;
       const euOnly = document.getElementById('euOnly').checked;
@@ -265,6 +274,7 @@
         if (brand && item.brand !== brand) return false;
         if (selectedMaterial && item.material !== selectedMaterial) return false;
         if (maxPrice < 150 && (item.price_per_kg || 999) > maxPrice) return false;
+        if (singleSpoolOnly && isMultiPack(item)) return false;
         if (amsOnly && !item.ams_compatible) return false;
         if (refillOnly && item.spool_type !== 'Refill') return false;
         if (euOnly && (item.shop || '').includes('US→EUR')) return false;
@@ -309,6 +319,7 @@
         const safeId = id.replace(/'/g, "\\'");
         const dotColor = detectColorDot(item.color);
         const isUs = (item.shop || '').includes('US→EUR');
+        const isBundle = isMultiPack(item);
 
         return `
         <a href="${item.url || '#'}" target="_blank"
@@ -336,6 +347,7 @@
           <div class="mt-2.5 flex items-center justify-between gap-2">
             <div class="flex flex-wrap gap-1.5 text-[10px] font-medium">
               <span class="px-2 py-0.5 rounded-md ${isUs ? 'bg-indigo-950/80 text-indigo-300 border border-indigo-800/60' : 'bg-slate-800 text-slate-300'}">${item.shop || ''}</span>
+              ${isBundle ? '<span class="bg-violet-950/80 text-violet-300 border border-violet-800/60 px-2 py-0.5 rounded-md">Bundle</span>' : ''}
               ${item.ams_compatible ? '<span class="bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 px-2 py-0.5 rounded-md">AMS</span>' : ''}
               ${item.available === false ? '<span class="bg-amber-950/70 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md">Ausverkauft</span>' : ''}
             </div>
@@ -357,8 +369,7 @@
       }
     }
 
-    // Event Listeners
-    ['search', 'brandFilter', 'sortFilter', 'maxPriceSlider', 'amsOnly', 'refillOnly', 'euOnly', 'inStockOnly'].forEach(id => {
+    ['search', 'brandFilter', 'sortFilter', 'maxPriceSlider', 'singleSpoolOnly', 'amsOnly', 'refillOnly', 'euOnly', 'inStockOnly'].forEach(id => {
       document.getElementById(id).addEventListener(id === 'search' || id === 'maxPriceSlider' ? 'input' : 'change', () => {
         displayLimit = 60;
         render();
@@ -386,6 +397,7 @@
       document.getElementById('brandFilter').value = '';
       document.getElementById('sortFilter').value = 'price_kg_asc';
       document.getElementById('maxPriceSlider').value = 150;
+      document.getElementById('singleSpoolOnly').checked = true;
       document.getElementById('amsOnly').checked = false;
       document.getElementById('refillOnly').checked = false;
       document.getElementById('euOnly').checked = false;
@@ -403,7 +415,6 @@
       render();
     });
 
-    // Scroll to top button
     const scrollTopBtn = document.getElementById('scrollTopBtn');
     window.addEventListener('scroll', () => {
       if (window.scrollY > 400) {
