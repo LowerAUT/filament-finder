@@ -1,8 +1,17 @@
 {
   "name": "Filament Radar (P1S)",
-  "short_name": "Filament Radar",
-  "start_url": ".",
+  "short_name": "FilamentRadar",
+  "description": "EU-Preisvergleich für 3D-Druck-Filamente, Build Plates & Nozzles (P1S)",
+  "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#020617",
-  "theme_color": "#020617"
+  "theme_color": "#020617",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
