@@ -119,7 +119,7 @@
       <div id="presetsBar" class="hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
 
       <div class="flex gap-2">
-        <input id="search" type="text" placeholder="Suche nach Farbe, Marke, Serie (z.B. Matte, Olive, eSUN)..."
+        <input id="search" type="text" placeholder="Suche nach Farbe, Marke, Serie (z.B. Matte, Olive, Braun, eSUN)..."
           class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-emerald-400 transition">
         <button id="savePresetBtn" title="Aktuelle Filter speichern" class="px-3 py-2 text-xs font-medium rounded-xl border border-amber-500/40 bg-slate-950 text-amber-300 hover:bg-amber-950/40 transition">
           ★
@@ -141,19 +141,26 @@
         <button data-mat="PC" class="mat-chip shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500">PC</button>
       </div>
 
-      <!-- Color Quick Chips -->
+      <!-- Color Quick Chips (erweitert um alle gängigen Farben) -->
       <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="colorChips">
         <button data-col="" class="col-chip shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-emerald-500/20 border-emerald-500/60 text-emerald-300">Alle Farben</button>
         <button data-col="black" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-slate-900 border border-slate-500"></span>Schwarz</button>
         <button data-col="white" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-slate-100 border border-slate-400"></span>Weiß</button>
         <button data-col="grey" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>Grau</button>
+        <button data-col="silver" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-zinc-300 border border-zinc-400"></span>Silber</button>
+        <button data-col="brown" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-amber-800 border border-amber-700"></span>Braun</button>
+        <button data-col="beige" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-amber-200 border border-amber-300"></span>Beige</button>
         <button data-col="red" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>Rot</button>
-        <button data-col="blue" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>Blau</button>
-        <button data-col="green" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-green-500"></span>Grün</button>
-        <button data-col="yellow" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span>Gelb</button>
         <button data-col="orange" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span>Orange</button>
-        <button data-col="pink" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-pink-500"></span>Pink</button>
+        <button data-col="yellow" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span>Gelb</button>
+        <button data-col="gold" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 border border-yellow-300"></span>Gold</button>
+        <button data-col="green" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-green-500"></span>Grün</button>
+        <button data-col="cyan" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>Türkis</button>
+        <button data-col="blue" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>Blau</button>
         <button data-col="purple" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>Lila</button>
+        <button data-col="pink" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-pink-500"></span>Pink</button>
+        <button data-col="transparent" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-slate-200/30 border border-slate-400 border-dashed"></span>Transparent</button>
+        <button data-col="effect" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-pink-500 via-yellow-400 to-cyan-400"></span>Effekt / Bunt</button>
       </div>
 
       <!-- Brand & Sort Dropdowns -->
@@ -331,22 +338,31 @@
     };
 
     const COLOR_MAP = {
-      black: ['black', 'schwarz', 'charcoal', 'obsidian'],
-      white: ['white', 'weiß', 'weiss', 'ivory'],
-      grey: ['grey', 'gray', 'grau', 'silver', 'silber', 'ash'],
-      red: ['red', 'rot', 'crimson', 'ruby', 'scarlet'],
-      blue: ['blue', 'blau', 'cyan', 'navy', 'cobalt', 'azure'],
-      green: ['green', 'grün', 'olive', 'mint', 'lime', 'emerald', 'sage'],
-      yellow: ['yellow', 'gelb', 'lemon', 'gold'],
-      orange: ['orange', 'amber', 'peach'],
-      pink: ['pink', 'rosa', 'magenta', 'sakura', 'rose'],
-      purple: ['purple', 'violet', 'lila', 'lavender']
+      black: ['black', 'schwarz', 'charcoal', 'obsidian', 'anthracite', 'anthrazit'],
+      white: ['white', 'weiß', 'weiss', 'ivory', 'elfenbein', 'milk'],
+      grey: ['grey', 'gray', 'grau', 'ash', 'stone', 'slate'],
+      silver: ['silver', 'silber', 'metallic', 'chrome'],
+      brown: ['brown', 'braun', 'wood', 'holz', 'walnut', 'walnuss', 'coffee', 'kaffee', 'chocolate', 'schoko', 'bronze', 'copper', 'kupfer', 'terracotta', 'chestnut', 'mocha'],
+      beige: ['beige', 'sand', 'skin', 'haut', 'khaki', 'tan', 'cream', 'creme', 'nude'],
+      red: ['red', 'rot', 'crimson', 'ruby', 'scarlet', 'burgundy', 'bordeaux', 'wine'],
+      orange: ['orange', 'amber', 'peach', 'apricot', 'coral'],
+      yellow: ['yellow', 'gelb', 'lemon', 'zitrone', 'sunny'],
+      gold: ['gold', 'brass', 'messing'],
+      green: ['green', 'grün', 'gruen', 'olive', 'oliv', 'mint', 'lime', 'emerald', 'sage', 'forest', 'pine'],
+      cyan: ['cyan', 'turquoise', 'türkis', 'tuerkis', 'teal', 'aqua', 'petrol'],
+      blue: ['blue', 'blau', 'navy', 'cobalt', 'azure', 'sky', 'royal'],
+      purple: ['purple', 'violet', 'violett', 'lila', 'lavender', 'lavendel', 'plum'],
+      pink: ['pink', 'rosa', 'magenta', 'sakura', 'rose', 'fuchsia'],
+      transparent: ['transparent', 'clear', 'natur', 'natural', 'translucent', 'glas'],
+      effect: ['rainbow', 'regenbogen', 'multicolor', 'gradient', 'dual', 'tri-color', 'tricolor', 'glitter', 'galaxy', 'marble', 'marmor', 'starlight', 'sparkle', 'glow']
     };
 
     const COLOR_LABELS = {
-      black: 'Schwarz', white: 'Weiß', grey: 'Grau', red: 'Rot',
-      blue: 'Blau', green: 'Grün', yellow: 'Gelb', orange: 'Orange',
-      pink: 'Pink', purple: 'Lila'
+      black: 'Schwarz', white: 'Weiß', grey: 'Grau', silver: 'Silber',
+      brown: 'Braun', beige: 'Beige', red: 'Rot', orange: 'Orange',
+      yellow: 'Gelb', gold: 'Gold', green: 'Grün', cyan: 'Türkis',
+      blue: 'Blau', purple: 'Lila', pink: 'Pink', transparent: 'Transparent',
+      effect: 'Effekt / Bunt'
     };
 
     function updateMainTabsUI() {
@@ -527,20 +543,24 @@
 
     function detectColorDot(colorName) {
       const c = (colorName || '').toLowerCase();
-      if (c.includes('black') || c.includes('schwarz') || c.includes('charcoal')) return '#1e293b';
+      if (c.includes('black') || c.includes('schwarz') || c.includes('charcoal') || c.includes('anthrazit')) return '#1e293b';
       if (c.includes('white') || c.includes('weiß') || c.includes('weiss') || c.includes('ivory')) return '#f8fafc';
-      if (c.includes('olive')) return '#657342';
-      if (c.includes('green') || c.includes('grün') || c.includes('mint') || c.includes('lime')) return '#22c55e';
-      if (c.includes('blue') || c.includes('blau') || c.includes('cyan') || c.includes('navy')) return '#3b82f6';
+      if (c.includes('olive') || c.includes('oliv')) return '#657342';
+      if (c.includes('green') || c.includes('grün') || c.includes('gruen') || c.includes('mint') || c.includes('lime')) return '#22c55e';
+      if (c.includes('cyan') || c.includes('türkis') || c.includes('tuerkis') || c.includes('turquoise') || c.includes('teal')) return '#22d3ee';
+      if (c.includes('blue') || c.includes('blau') || c.includes('navy')) return '#3b82f6';
       if (c.includes('red') || c.includes('rot') || c.includes('crimson') || c.includes('ruby')) return '#ef4444';
       if (c.includes('yellow') || c.includes('gelb') || c.includes('lemon')) return '#eab308';
-      if (c.includes('orange')) return '#f97316';
+      if (c.includes('orange') || c.includes('amber')) return '#f97316';
       if (c.includes('pink') || c.includes('rosa') || c.includes('magenta') || c.includes('sakura')) return '#ec4899';
       if (c.includes('purple') || c.includes('violet') || c.includes('lila') || c.includes('lavender')) return '#a855f7';
-      if (c.includes('gold')) return '#d4af37';
-      if (c.includes('silver') || c.includes('silber') || c.includes('grey') || c.includes('gray') || c.includes('grau')) return '#94a3b8';
-      if (c.includes('brown') || c.includes('braun') || c.includes('wood') || c.includes('holz')) return '#92400e';
-      if (c.includes('beige') || c.includes('sand') || c.includes('skin')) return '#d6b89c';
+      if (c.includes('gold') || c.includes('brass') || c.includes('messing')) return '#d4af37';
+      if (c.includes('silver') || c.includes('silber') || c.includes('metallic')) return '#cbd5e1';
+      if (c.includes('grey') || c.includes('gray') || c.includes('grau')) return '#94a3b8';
+      if (c.includes('brown') || c.includes('braun') || c.includes('wood') || c.includes('holz') || c.includes('bronze') || c.includes('kupfer') || c.includes('copper') || c.includes('coffee') || c.includes('chocolate') || c.includes('terracotta')) return '#92400e';
+      if (c.includes('beige') || c.includes('sand') || c.includes('skin') || c.includes('khaki') || c.includes('cream')) return '#d6b89c';
+      if (c.includes('transparent') || c.includes('clear') || c.includes('natur') || c.includes('natural')) return 'rgba(226,232,240,0.35)';
+      if (c.includes('rainbow') || c.includes('regenbogen') || c.includes('multicolor') || c.includes('gradient')) return 'linear-gradient(135deg, #ec4899, #eab308, #22d3ee)';
       return null;
     }
 
