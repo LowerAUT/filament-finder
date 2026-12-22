@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Filament Preisvergleich (P1S)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-4">
+  <div class="max-w-3xl mx-auto">
+    <header class="mb-6">
+      <h1 class="text-2xl font-bold text-emerald-400">Filament Vergleich (P1S)</h1>
+      <p class="text-sm text-slate-400" id="status">Lade Daten...</p>
+    </header>
+
+    <!-- Filter -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+      <input id="search" type="text" placeholder="Suche (Farbe, Name)..."
+        class="col-span-2 sm:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-400">
+      <select id="materialFilter" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+        <option value="">Alle Materialien</option>
+        <option value="PLA">PLA</option>
+        <option value="PETG">PETG</option>
+        <option value="ABS">ABS</option>
+        <option value="ASA">ASA</option>
+        <option value="TPU">TPU</option>
+      </select>
+      <label class="flex items-center gap-2 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm cursor-pointer">
+        <input id="amsOnly" type="checkbox" class="accent-emerald-400">
+        <span>Nur AMS</span>
+      </label>
+    </div>
+
+    <!-- Liste -->
+    <div id="list" class="space-y-3"></div>
+  </div>
+
+  <script>
+    let allData = [];
+
+    async function loadData() {
+      try {
+        const res = await fetch('filaments.json');
+        allData = await res.json();
+        document.getElementById('status').textContent = `${allData.length} Angebote geladen`;
+        render();
+      } catch (e) {
+        document.getElementById('status').textContent = 'Fehler beim Laden der filaments.json';
+      }
+    }
+
+    function render() {
+      const q = document.getElementById('search').value.toLowerCase();
+      const mat = document.getElementById('materialFilter').value;
+      const amsOnly = document.getElementById('amsOnly').checked;
+
+      const filtered = allData.filter(item => {
+        if (mat && item.material !== mat) return false;
+        if (amsOnly && !item.ams_compatible) return false;
+        if (q && !`${item.brand} ${item.name} ${item.color}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const list = document.getElementById('list');
+      list.innerHTML = filtered.slice(0, 100).map(item => `
+        <a href="${item.url}" target="_blank"
+           class="block bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-xl p-4 transition">
+          <div class="flex justify-between items-start gap-2">
+            <div>
+              <div class="text-xs text-slate-400">${item.brand} • ${item.material} • ${item.spool_type}</div>
+              <div class="font-semibold text-base">${item.name}</div>
+              <div class="text-sm text-slate-300">${item.color}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-lg font-bold text-emerald-400">${item.price_per_kg.toFixed(2)} €/kg</div>
+              <div class="text-xs text-slate-400">${item.price.toFixed(2)} € (${item.weight_g}g)</div>
+            </div>
+          </div>
+          <div class="mt-2 flex gap-2 text-xs">
+            <span class="bg-slate-800 px-2 py-0.5 rounded">${item.shop}</span>
+            ${item.ams_compatible ? '<span class="bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded">AMS</span>' : ''}
+          </div>
+        </a>
+      `).join('');
+    }
+
+    document.getElementById('search').addEventListener('input', render);
+    document.getElementById('materialFilter').addEventListener('change', render);
+    document.getElementById('amsOnly').addEventListener('change', render);
+    loadData();
+  </script>
+</body>
+</html>
