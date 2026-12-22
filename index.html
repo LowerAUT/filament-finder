@@ -119,7 +119,7 @@
       <div id="presetsBar" class="hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
 
       <div class="flex gap-2">
-        <input id="search" type="text" placeholder="Suche nach Farbe, Serie (z.B. Matte, Olive, Silk)..."
+        <input id="search" type="text" placeholder="Suche nach Farbe, Marke, Serie (z.B. Matte, Olive, eSUN)..."
           class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-emerald-400 transition">
         <button id="savePresetBtn" title="Aktuelle Filter speichern" class="px-3 py-2 text-xs font-medium rounded-xl border border-amber-500/40 bg-slate-950 text-amber-300 hover:bg-amber-950/40 transition">
           ★
@@ -323,6 +323,7 @@
       'Anycubic EU': 50,
       'Sunlu Store': 50,
       'Eryone': 50,
+      '3DJake AT': 49,
       'Bambu Lab (US→EUR)': 49,
       'Polymaker (US→EUR)': 50,
       'eSUN (US→EUR)': 50,
@@ -598,7 +599,7 @@
       if (!items.length) return;
       const total = items.reduce((s, i) => s + (i.price || 0), 0);
       const lines = items.map(i =>
-        `• ${i.brand} ${i.name} (${i.color}) – ${i.price.toFixed(2)} € (${i.price_per_kg.toFixed(2)} €/kg) [${i.shop}]\n  ${i.url}`
+        `• ${i.brand}${i.sub_brand ? ' · ' + i.sub_brand : ''} ${i.name} (${i.color}) – ${i.price.toFixed(2)} € (${i.price_per_kg.toFixed(2)} €/kg) [${i.shop}]\n  ${i.url}`
       );
       const text = `Filament-Merkliste (${items.length} Spulen · Gesamt: ${total.toFixed(2)} €):\n\n` + lines.join('\n\n');
       navigator.clipboard?.writeText(text).then(() => showToast('Merkliste kopiert!'));
@@ -607,10 +608,10 @@
     function exportFavoritesCsv() {
       const items = getFavoriteItems();
       if (!items.length) return;
-      const header = ['Marke', 'Material', 'Name', 'Farbe', 'Spule', 'Gewicht_g', 'Preis_EUR', 'Preis_pro_kg_EUR', 'Shop', 'URL'];
+      const header = ['Marke', 'SubMarke', 'Material', 'Name', 'Farbe', 'Spule', 'Gewicht_g', 'Preis_EUR', 'Preis_pro_kg_EUR', 'Shop', 'URL'];
       const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const rows = items.map(i => [
-        i.brand, i.material, i.name, i.color, i.spool_type, i.weight_g,
+        i.brand, i.sub_brand || '', i.material, i.name, i.color, i.spool_type, i.weight_g,
         (i.price || 0).toFixed(2).replace('.', ','),
         (i.price_per_kg || 0).toFixed(2).replace('.', ','),
         i.shop, i.url
@@ -692,7 +693,6 @@
         updateFavUI();
         render();
 
-        // Accessories parallel / im Hintergrund laden
         fetch('accessories.json?t=' + Date.now())
           .then(r => r.ok ? r.json() : [])
           .then(data => { if (Array.isArray(data)) accessoriesData = data; })
@@ -778,8 +778,8 @@
       const discountPct = getDiscountPct(item);
       const weightLabel = item.weight_g >= 1000 ? `${(item.weight_g / 1000).toFixed(item.weight_g % 1000 === 0 ? 0 : 1)} kg` : `${item.weight_g} g`;
       const safeId = id.replace(/'/g, "\\'");
-      const calcLabel = `${item.brand || ''} ${item.name || ''} (${item.color || ''})`.replace(/'/g, "\\'");
-      const shareText = `${item.brand} ${item.name} (${item.color}) – ${priceKg} €/kg (${item.shop}): ${item.url}`.replace(/'/g, "\\'");
+      const calcLabel = `${item.brand || ''}${item.sub_brand ? ' · ' + item.sub_brand : ''} ${item.name || ''} (${item.color || ''})`.replace(/'/g, "\\'");
+      const shareText = `${item.brand}${item.sub_brand ? ' · ' + item.sub_brand : ''} ${item.name} (${item.color}) – ${priceKg} €/kg (${item.shop}): ${item.url}`.replace(/'/g, "\\'");
       const dotColor = detectColorDot(item.color);
       const colKey = detectColorKey(item);
       const isUs = (item.shop || '').includes('US→EUR');
@@ -792,7 +792,7 @@
           <div class="flex justify-between items-start gap-3">
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 mb-0.5">
-                <span class="text-slate-200 font-semibold">${item.brand || ''}</span>
+                <span class="text-slate-200 font-semibold">${item.brand || ''}${item.sub_brand ? ` <span class="text-slate-400 font-normal">· ${item.sub_brand}</span>` : ''}</span>
                 <span>•</span>
                 <span class="text-emerald-300/90">${item.material || ''}</span>
                 <span>•</span>
@@ -957,7 +957,7 @@
         if (refillOnly && item.spool_type !== 'Refill') return false;
         if (euOnly && (item.shop || '').includes('US→EUR')) return false;
         if (inStockOnly && item.available === false) return false;
-        if (q && !`${item.brand || ''} ${item.name || ''} ${item.color || ''} ${item.material || ''} ${item.shop || ''}`.toLowerCase().includes(q)) return false;
+        if (q && !`${item.brand || ''} ${item.sub_brand || ''} ${item.name || ''} ${item.color || ''} ${item.material || ''} ${item.shop || ''}`.toLowerCase().includes(q)) return false;
         return true;
       });
 
@@ -969,8 +969,6 @@
         if (sort === 'brand_asc') return (a.brand || '').localeCompare(b.brand || '');
         return 0;
       });
-
-      currentFiltered = filtered;
 
       document.getElementById('statCount').textContent = filtered.length.toLocaleString('de-DE');
       document.getElementById('statBrands').textContent = new Set(allData.map(i => i.brand).filter(Boolean)).size;
@@ -1171,6 +1169,7 @@
     });
 
     loadData();
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
