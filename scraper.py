@@ -55,6 +55,7 @@ SHOPIFY_STORES = [
         "brand_label": "BIQU",
         "default_ams": False,
         "is_usd": True,
+        "skip_filaments": True,  # Nur Build Plates & Nozzles für P1S
     },
 ]
 
@@ -69,12 +70,25 @@ HEADERS = {
 
 USD_TO_EUR = 0.92
 
+NON_FILAMENT_KEYWORDS = [
+    "printer", "dryer", "nozzle", "build plate", "sheet", "spare",
+    "gift card", "hotend", "extruder", "board", "mainboard", "motherboard",
+    "pcb", "screen", "display", "touch", "fan", "cooler", "motor", "stepper",
+    "belt", "gear", "bearing", "sensor", "probe", "driver", "cable", "wire",
+    "adapter", "heater", "thermistor", "toolhead", "screw", "bolt", "rail",
+    "enclosure", "camera", "led", "light", "panda", "module", "upgrade"
+]
+
 
 def detect_material(title):
+  """Erkennt Material nur als eigenständiges Wort (verhindert Treffer in 'PCB', 'Pack', 'Panda' usw.)."""
   upper = title.upper()
   for mat in ["PETG", "PLA+", "PLA", "ABS", "ASA", "TPU", "PA-CF", "PA", "PC"]:
-    if mat in upper:
-      return mat.replace("PLA+", "PLA")
+    if mat == "PLA+":
+      if re.search(r"\bPLA\+", upper):
+        return "PLA"
+    elif re.search(rf"\b{re.escape(mat)}\b", upper):
+      return mat
   return None
 
 
@@ -122,58 +136,27 @@ def detect_accessory(title, variant_title):
   """Erkennt P1S-kompatible Build Plates und Nozzles/Hotends."""
   text = f"{title} {variant_title}".lower()
 
-  # Ausschluss kleiner/fremder Drucker
   if any(
       bad in text
       for bad in [
-          "a1 mini",
-          "180x180",
-          "180*180",
-          "neptune",
-          "kobra",
-          "ender",
-          "prusa",
-          "voron",
-          "centauri",
-          "saturn",
-          "mars",
-          "resin",
+          "a1 mini", "180x180", "180*180", "neptune", "kobra", "ender",
+          "prusa", "voron", "centauri", "saturn", "mars", "resin",
       ]
   ):
     return None, None
 
   is_p1s_size = any(
       k in text
-      for k in [
-          "p1s",
-          "p1p",
-          "x1c",
-          "x1e",
-          "x1",
-          "p1",
-          "256",
-          "257",
-          "bambu",
-      ]
+      for k in ["p1s", "p1p", "x1c", "x1e", "x1", "p1", "256", "257", "bambu"]
   )
 
   # Build Plates
   if any(
       k in text
       for k in [
-          "build plate",
-          "cryogrip",
-          "pei plate",
-          "pei sheet",
-          "supertack",
-          "cool plate",
-          "effect plate",
-          "peo",
-          "pey",
-          "pet sheet",
-          "smooth plate",
-          "textured plate",
-          "druckplatte",
+          "build plate", "cryogrip", "pei plate", "pei sheet", "supertack",
+          "cool plate", "effect plate", "peo", "pey", "pet sheet",
+          "smooth plate", "textured plate", "druckplatte",
       ]
   ):
     if not is_p1s_size:
@@ -205,16 +188,8 @@ def detect_accessory(title, variant_title):
 def clean_bambu_title(raw_text):
   cleaned = re.split(r"[€$]", raw_text)[0]
   for junk in [
-      "Add to Cart",
-      "In den Warenkorb",
-      "Bulk Sale",
-      "after bulk sale",
-      "Sold out",
-      "Ausverkauft",
-      "New",
-      "Neu",
-      "Hot",
-      "Sale",
+      "Add to Cart", "In den Warenkorb", "Bulk Sale", "after bulk sale",
+      "Sold out", "Ausverkauft", "New", "Neu", "Hot", "Sale",
   ]:
     cleaned = re.sub(re.escape(junk), "", cleaned, flags=re.IGNORECASE)
   cleaned = " ".join(cleaned.split()).strip(" -–|:")
@@ -234,7 +209,12 @@ def is_single_spool(item):
 
 
 def fetch_shopify_products(
-    shop_name, base_url, brand_label, default_ams=True, is_usd=False
+    shop_name,
+    base_url,
+    brand_label,
+    default_ams=True,
+    is_usd=False,
+    skip_filaments=False,
 ):
   filaments = []
   accessories = []
@@ -289,7 +269,6 @@ def fetch_shopify_products(
               base_price = round(base_price * USD_TO_EUR, 2)
 
           variant_title = variant.get("title", "")
-          # Variante ebenfalls kurz prüfen (z. B. falls "A1 Mini" erst in der Variante steht)
           v_cat, v_sub = detect_accessory(title, variant_title)
           if not v_cat:
             continue
@@ -316,23 +295,16 @@ def fetch_shopify_products(
           accessories.append(entry)
         continue
 
-      # 2. Ansonsten normal als Filament prüfen
+      # 2. Wenn Shop nur für Zubehör gedacht ist (z. B. BIQU), Filamente überspringen
+      if skip_filaments:
+        continue
+
+      # 3. Ansonsten normal als Filament prüfen
       material = detect_material(title)
       if not material:
         continue
 
-      if any(
-          bad in low_title
-          for bad in [
-              "printer",
-              "dryer",
-              "nozzle",
-              "build plate",
-              "sheet",
-              "spare",
-              "gift card",
-          ]
-      ):
+      if any(bad in low_title for bad in NON_FILAMENT_KEYWORDS):
         continue
 
       for variant in product.get("variants", []):
@@ -582,6 +554,7 @@ if __name__ == "__main__":
         store["brand_label"],
         store["default_ams"],
         store.get("is_usd", False),
+        store.get("skip_filaments", False),
     )
     all_filaments.extend(fils)
     all_accessories.extend(accs)
