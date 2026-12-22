@@ -49,6 +49,13 @@ SHOPIFY_STORES = [
         "default_ams": False,
         "is_usd": True,
     },
+    {
+        "shop_name": "BIQU (US→EUR)",
+        "base_url": "https://biqu.equipment",
+        "brand_label": "BIQU",
+        "default_ams": False,
+        "is_usd": True,
+    },
 ]
 
 HEADERS = {
@@ -111,6 +118,90 @@ def detect_spool_type(title, variant_title, default_ams):
   return "Spule", default_ams
 
 
+def detect_accessory(title, variant_title):
+  """Erkennt P1S-kompatible Build Plates und Nozzles/Hotends."""
+  text = f"{title} {variant_title}".lower()
+
+  # Ausschluss kleiner/fremder Drucker
+  if any(
+      bad in text
+      for bad in [
+          "a1 mini",
+          "180x180",
+          "180*180",
+          "neptune",
+          "kobra",
+          "ender",
+          "prusa",
+          "voron",
+          "centauri",
+          "saturn",
+          "mars",
+          "resin",
+      ]
+  ):
+    return None, None
+
+  is_p1s_size = any(
+      k in text
+      for k in [
+          "p1s",
+          "p1p",
+          "x1c",
+          "x1e",
+          "x1",
+          "p1",
+          "256",
+          "257",
+          "bambu",
+      ]
+  )
+
+  # Build Plates
+  if any(
+      k in text
+      for k in [
+          "build plate",
+          "cryogrip",
+          "pei plate",
+          "pei sheet",
+          "supertack",
+          "cool plate",
+          "effect plate",
+          "peo",
+          "pey",
+          "pet sheet",
+          "smooth plate",
+          "textured plate",
+          "druckplatte",
+      ]
+  ):
+    if not is_p1s_size:
+      return None, None
+    subtype = "Sonstige"
+    if "cryogrip" in text or "cool" in text or "supertack" in text:
+      subtype = "Cool / CryoGrip"
+    elif "textured" in text:
+      subtype = "Textured PEI"
+    elif "smooth" in text:
+      subtype = "Smooth PEI"
+    elif any(k in text for k in ["peo", "pey", "effect", "holographic"]):
+      subtype = "Effektplatte"
+    return "plate", subtype
+
+  # Nozzles / Hotends
+  if any(k in text for k in ["nozzle", "hotend", "düse"]):
+    if not is_p1s_size:
+      return None, None
+    size_match = re.search(r"(0\.\d)\s*mm", text)
+    subtype = f"{size_match.group(1)} mm" if size_match else "Hotend / Düse"
+    if "hardened" in text:
+      subtype += " (Hardened)"
+    return "nozzle", subtype
+
+  return None, None
+
+
 def clean_bambu_title(raw_text):
   cleaned = re.split(r"[€$]", raw_text)[0]
   for junk in [
@@ -145,7 +236,8 @@ def is_single_spool(item):
 def fetch_shopify_products(
     shop_name, base_url, brand_label, default_ams=True, is_usd=False
 ):
-  results = []
+  filaments = []
+  accessories = []
   page = 1
   max_pages = 5
   now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -167,11 +259,68 @@ def fetch_shopify_products(
 
     for product in products:
       title = product.get("title", "")
+      handle = product.get("handle", "")
+      low_title = title.lower()
+
+      # 1. Prüfen ob Build Plate oder Nozzle (P1S-kompatibel)
+      acc_cat, acc_sub = detect_accessory(title, "")
+      if acc_cat:
+        for variant in product.get("variants", []):
+          price_str = variant.get("price")
+          if not price_str:
+            continue
+          price = float(price_str)
+          if price <= 1.0 or price > 250.0:
+            continue
+
+          compare_str = variant.get("compare_at_price")
+          base_price = None
+          if compare_str:
+            try:
+              cp = float(compare_str)
+              if cp > price:
+                base_price = cp
+            except ValueError:
+              pass
+
+          if is_usd:
+            price = round(price * USD_TO_EUR, 2)
+            if base_price is not None:
+              base_price = round(base_price * USD_TO_EUR, 2)
+
+          variant_title = variant.get("title", "")
+          # Variante ebenfalls kurz prüfen (z. B. falls "A1 Mini" erst in der Variante steht)
+          v_cat, v_sub = detect_accessory(title, variant_title)
+          if not v_cat:
+            continue
+
+          entry = {
+              "id": f"ACC_{brand_label}_{variant.get('id', handle)}",
+              "category": v_cat,
+              "subtype": v_sub or acc_sub,
+              "brand": brand_label,
+              "name": title,
+              "variant": (
+                  variant_title
+                  if variant_title != "Default Title"
+                  else "Standard"
+              ),
+              "price": round(price, 2),
+              "available": variant.get("available", True),
+              "shop": shop_name,
+              "url": f"{base_url.rstrip('/')}/products/{handle}",
+              "updated_at": now_str,
+          }
+          if base_price is not None:
+            entry["base_price"] = round(base_price, 2)
+          accessories.append(entry)
+        continue
+
+      # 2. Ansonsten normal als Filament prüfen
       material = detect_material(title)
       if not material:
         continue
 
-      low_title = title.lower()
       if any(
           bad in low_title
           for bad in [
@@ -186,7 +335,6 @@ def fetch_shopify_products(
       ):
         continue
 
-      handle = product.get("handle", "")
       for variant in product.get("variants", []):
         price_str = variant.get("price")
         if not price_str:
@@ -252,14 +400,17 @@ def fetch_shopify_products(
           entry["base_price"] = round(base_price, 2)
           entry["base_price_per_kg"] = base_price_per_kg
 
-        results.append(entry)
+        filaments.append(entry)
 
     if len(products) < 250:
       break
     page += 1
 
-  print(f"[{shop_name}] {len(results)} saubere Filament-Varianten geladen.")
-  return results
+  print(
+      f"[{shop_name}] {len(filaments)} Filamente | {len(accessories)}"
+      " Plates/Nozzles geladen."
+  )
+  return filaments, accessories
 
 
 def fetch_bambu_lab_playwright():
@@ -410,7 +561,6 @@ def update_price_history(filaments, history_file="price_history.json"):
     ]
     entry[mat] = round(min(prices), 2) if prices else None
 
-  # Heutigen Eintrag ersetzen, falls das Skript heute schon lief
   history = [h for h in history if h.get("date") != today]
   history.append(entry)
   history = history[-90:]
@@ -423,28 +573,33 @@ def update_price_history(filaments, history_file="price_history.json"):
 
 if __name__ == "__main__":
   all_filaments = []
+  all_accessories = []
 
   for store in SHOPIFY_STORES:
-    all_filaments.extend(
-        fetch_shopify_products(
-            store["shop_name"],
-            store["base_url"],
-            store["brand_label"],
-            store["default_ams"],
-            store.get("is_usd", False),
-        )
+    fils, accs = fetch_shopify_products(
+        store["shop_name"],
+        store["base_url"],
+        store["brand_label"],
+        store["default_ams"],
+        store.get("is_usd", False),
     )
+    all_filaments.extend(fils)
+    all_accessories.extend(accs)
 
   all_filaments.extend(fetch_bambu_lab_playwright())
 
   all_filaments.sort(key=lambda x: x["price_per_kg"])
+  all_accessories.sort(key=lambda x: x["price"])
 
   with open("filaments.json", "w", encoding="utf-8") as f:
     json.dump(all_filaments, f, ensure_ascii=False)
 
+  with open("accessories.json", "w", encoding="utf-8") as f:
+    json.dump(all_accessories, f, ensure_ascii=False)
+
   update_price_history(all_filaments)
 
   print(
-      f"Fertig! {len(all_filaments)} Einträge insgesamt in filaments.json"
-      " gespeichert."
+      f"Fertig! {len(all_filaments)} Filamente in filaments.json und"
+      f" {len(all_accessories)} Plates/Nozzles in accessories.json gespeichert."
   )
