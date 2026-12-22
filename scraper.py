@@ -79,6 +79,14 @@ NON_FILAMENT_KEYWORDS = [
     "enclosure", "camera", "led", "light", "panda", "module", "upgrade"
 ]
 
+KNOWN_SUB_BRANDS = [
+    "3DJake", "Bambu Lab", "Polymaker", "PolyTerra", "PolyLite", "PolyMax",
+    "eSUN", "Elegoo", "Sunlu", "Anycubic", "Eryone", "Prusament", "Extrudr",
+    "Fiberlogy", "FormFutura", "Spectrum", "Creality", "ColorFabb", "Overture",
+    "JayO", "Tinmorry", "Nobufil", "Bavaria Filaments", "Das Filament",
+    "AzureFilm", "Raise3D", "PrimaValue", "PrimaSelect"
+]
+
 
 def detect_material(title):
   """Erkennt Material nur als eigenständiges Wort (verhindert Treffer in 'PCB', 'Pack', 'Panda' usw.)."""
@@ -89,6 +97,14 @@ def detect_material(title):
         return "PLA"
     elif re.search(rf"\b{re.escape(mat)}\b", upper):
       return mat
+  return None
+
+
+def detect_sub_brand(title):
+  low = title.lower()
+  for sb in KNOWN_SUB_BRANDS:
+    if sb.lower() in low:
+      return sb
   return None
 
 
@@ -150,7 +166,6 @@ def detect_accessory(title, variant_title):
       for k in ["p1s", "p1p", "x1c", "x1e", "x1", "p1", "256", "257", "bambu"]
   )
 
-  # Build Plates
   if any(
       k in text
       for k in [
@@ -172,7 +187,6 @@ def detect_accessory(title, variant_title):
       subtype = "Effektplatte"
     return "plate", subtype
 
-  # Nozzles / Hotends
   if any(k in text for k in ["nozzle", "hotend", "düse"]):
     if not is_p1s_size:
       return None, None
@@ -242,7 +256,6 @@ def fetch_shopify_products(
       handle = product.get("handle", "")
       low_title = title.lower()
 
-      # 1. Prüfen ob Build Plate oder Nozzle (P1S-kompatibel)
       acc_cat, acc_sub = detect_accessory(title, "")
       if acc_cat:
         for variant in product.get("variants", []):
@@ -295,11 +308,9 @@ def fetch_shopify_products(
           accessories.append(entry)
         continue
 
-      # 2. Wenn Shop nur für Zubehör gedacht ist (z. B. BIQU), Filamente überspringen
       if skip_filaments:
         continue
 
-      # 3. Ansonsten normal als Filament prüfen
       material = detect_material(title)
       if not material:
         continue
@@ -508,6 +519,152 @@ def fetch_bambu_lab_playwright():
   return results
 
 
+def fetch_3djake_playwright():
+  """Liest Filamente von 3djake.at aus (bevorzugt strukturiertes JSON-LD, Fallback: Produktkarten)."""
+  results = []
+  seen_urls = set()
+  now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+  categories = [
+      ("PLA", "https://www.3djake.at/filament/pla-filament"),
+      ("PETG", "https://www.3djake.at/filament/petg-filament"),
+      ("ABS", "https://www.3djake.at/filament/abs-filament"),
+      ("ASA", "https://www.3djake.at/filament/asa-filament"),
+      ("TPU", "https://www.3djake.at/filament/tpu-filament"),
+  ]
+
+  try:
+    from playwright.sync_api import sync_playwright
+  except ImportError:
+    print("[3DJake AT] Playwright nicht installiert – übersprungen.")
+    return results
+
+  js_extract = """
+  () => {
+    const out = [];
+    // 1. JSON-LD auswerten
+    const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
+    for (const s of scripts) {
+      try {
+        const data = JSON.parse(s.textContent || '{}');
+        const list = data['@type'] === 'ItemList' && Array.isArray(data.itemListElement)
+          ? data.itemListElement
+          : [];
+        for (const el of list) {
+          const item = el.item || el;
+          if (!item || !item.name) continue;
+          const offers = item.offers || {};
+          const price = parseFloat(String(offers.price || offers.lowPrice || '').replace(',', '.'));
+          if (!price || isNaN(price)) continue;
+          out.push({
+            name: String(item.name).trim(),
+            url: String(item.url || '').trim(),
+            price: price,
+            sub_brand: item.brand && item.brand.name ? String(item.brand.name).trim() : '',
+            available: !String(offers.availability || '').toLowerCase().includes('outofstock')
+          });
+        }
+      } catch (e) {}
+    }
+
+    // 2. Fallback: normale Produktkarten mit €-Preis
+    if (out.length === 0) {
+      const links = Array.from(document.querySelectorAll('a[href]'));
+      for (const a of links) {
+        const href = a.href || '';
+        if (!href.includes('3djake.at/') || href.includes('/filament/')) continue;
+        const card = a.closest('article, li, .productBox, .product-box, .product');
+        if (!card) continue;
+        const txt = (card.innerText || '').trim();
+        const m = txt.match(/(\\d+[.,]\\d{2})\\s*€/);
+        if (!m) continue;
+        const title = (a.getAttribute('title') || a.innerText || '').trim();
+        if (title.length < 5) continue;
+        out.push({
+          name: title.split('\\n')[0].trim(),
+          url: href,
+          price: parseFloat(m[1].replace(',', '.')),
+          sub_brand: '',
+          available: !txt.toLowerCase().includes('ausverkauft')
+        });
+      }
+    }
+    return out;
+  }
+  """
+
+  try:
+    with sync_playwright() as p:
+      browser = p.chromium.launch(headless=True)
+      context = browser.new_context(
+          user_agent=HEADERS["User-Agent"],
+          locale="de-AT",
+          timezone_id="Europe/Vienna",
+          viewport={"width": 1280, "height": 900},
+      )
+      page = context.new_page()
+
+      for default_mat, url in categories:
+        try:
+          page.goto(url, wait_until="domcontentloaded", timeout=45000)
+          page.wait_for_timeout(4500)
+          title = page.title()
+          items = page.evaluate(js_extract)
+          print(f"[3DJake AT - {default_mat}] Seitentitel: {title} | Roh-Treffer: {len(items)}")
+
+          for item in items:
+            href = item["url"]
+            if href in seen_urls:
+              continue
+            name = item["name"]
+            if any(bad in name.lower() for bad in NON_FILAMENT_KEYWORDS):
+              continue
+
+            price = float(item["price"])
+            if price < 5.0 or price > 150.0:
+              continue
+
+            weight_g = detect_weight_grams(name, "", 1000)
+            price_per_kg = round((price / weight_g) * 1000, 2)
+            if price_per_kg < 3.0 or price_per_kg > 150.0:
+              continue
+
+            material = detect_material(name) or default_mat
+            sub_brand = item.get("sub_brand") or detect_sub_brand(name) or ""
+            spool_type, ams_ok = detect_spool_type(name, "", False)
+
+            seen_urls.add(href)
+            entry = {
+                "id": f"3DJake_{abs(hash(href or name))}",
+                "brand": "3DJake",
+                "sub_brand": sub_brand,
+                "name": name,
+                "material": material,
+                "color": "Siehe Shop",
+                "price": round(price, 2),
+                "weight_g": weight_g,
+                "price_per_kg": price_per_kg,
+                "spool_type": spool_type,
+                "ams_compatible": ams_ok,
+                "available": item.get("available", True),
+                "is_bulk_price": False,
+                "shop": "3DJake AT",
+                "url": href,
+                "updated_at": now_str,
+            }
+            results.append(entry)
+        except Exception as e:
+          print(f"[3DJake AT - {default_mat}] Fehler: {e}")
+
+      browser.close()
+
+    print(f"[3DJake AT] {len(results)} saubere Filamente geladen.")
+  except Exception as e:
+    print(f"[3DJake AT] Allgemeiner Fehler: {e}")
+
+  return results
+
+
 def update_price_history(filaments, history_file="price_history.json"):
   today = datetime.now().strftime("%Y-%m-%d")
   tracked_mats = ["PLA", "PETG", "ABS", "ASA", "TPU"]
@@ -560,6 +717,7 @@ if __name__ == "__main__":
     all_accessories.extend(accs)
 
   all_filaments.extend(fetch_bambu_lab_playwright())
+  all_filaments.extend(fetch_3djake_playwright())
 
   all_filaments.sort(key=lambda x: x["price_per_kg"])
   all_accessories.sort(key=lambda x: x["price"])
