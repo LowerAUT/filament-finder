@@ -47,36 +47,6 @@ HEADERS = {
 
 USD_TO_EUR = 0.92
 
-KNOWN_BRANDS = [
-    "Polymaker",
-    "eSUN",
-    "Extrudr",
-    "Fiberlogy",
-    "Spectrum",
-    "Prusament",
-    "FormFutura",
-    "Das Filament",
-    "Bambu Lab",
-    "Elegoo",
-    "Sunlu",
-    "Jayo",
-    "Anycubic",
-    "Creality",
-    "Eryone",
-    "Geeetech",
-    "3DJake",
-    "Fillamentum",
-    "ColorFabb",
-]
-
-
-def detect_brand(title, fallback="3DJake"):
-  low = title.lower()
-  for b in KNOWN_BRANDS:
-    if b.lower() in low:
-      return b
-  return fallback
-
 
 def detect_material(title):
   upper = title.upper()
@@ -358,151 +328,6 @@ def fetch_bambu_lab_playwright():
   return results
 
 
-def fetch_3djake_playwright():
-  results = []
-  seen_urls = set()
-  now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-
-  # Direkte 3DJake-Such-URLs für die gewünschten Marken
-  targets = [
-      ("eSUN", "https://www.3djake.at/suche?q=eSUN+Filament"),
-      ("Polymaker", "https://www.3djake.at/suche?q=Polymaker+Filament"),
-      ("Extrudr", "https://www.3djake.at/suche?q=Extrudr+Filament"),
-      ("Fiberlogy", "https://www.3djake.at/suche?q=Fiberlogy+Filament"),
-      ("Spectrum", "https://www.3djake.at/suche?q=Spectrum+Filament"),
-  ]
-
-  try:
-    from playwright.sync_api import sync_playwright
-  except ImportError:
-    print("[3DJake] Playwright nicht installiert – übersprungen.")
-    return results
-
-  js_script = (
-      "() => {"
-      "  const items = [];"
-      "  const seen = new Set();"
-      "  const links = Array.from(document.querySelectorAll('main a[href], .search-results a[href], a[href]'));"
-      "  for (const a of links) {"
-      "    const href = a.href;"
-      "    if (!href.includes('3djake.at/') || seen.has(href)) continue;"
-      "    if (href.includes('?') || href.includes('#') || href.includes('/suche')) continue;"
-      "    let el = a;"
-      "    let foundText = '';"
-      "    for (let i = 0; i < 4 && el; i++) {"
-      "      const t = (el.innerText || '').trim();"
-      "      if (t.includes('€') && t.length > 20 && t.length < 300) {"
-      "        foundText = t;"
-      "        break;"
-      "      }"
-      "      el = el.parentElement;"
-      "    }"
-      "    if (foundText) {"
-      "      seen.add(href);"
-      "      items.push({ href, text: foundText });"
-      "    }"
-      "  }"
-      "  return items;"
-      "}"
-  )
-
-  try:
-    with sync_playwright() as p:
-      browser = p.chromium.launch(headless=True)
-      context = browser.new_context(
-          user_agent=HEADERS["User-Agent"],
-          locale="de-AT",
-          timezone_id="Europe/Vienna",
-          viewport={"width": 1280, "height": 900},
-      )
-      page = context.new_page()
-
-      for default_brand, page_url in targets:
-        try:
-          page.goto(page_url, wait_until="domcontentloaded", timeout=35000)
-          page.wait_for_timeout(3000)
-          for _ in range(3):
-            page.mouse.wheel(0, 2000)
-            page.wait_for_timeout(600)
-
-          items = page.evaluate(js_script)
-          if default_brand == "eSUN":
-            print(f"[3DJake DEBUG] eSUN Seitentitel: {page.title()}")
-            if items:
-              print(
-                  f"[3DJake DEBUG] eSUN Karte 0:"
-                  f" {repr(items[0]['text'][:140])}"
-              )
-          added = 0
-          for card in items:
-            if card["href"] in seen_urls:
-              continue
-            text = card["text"]
-            lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-            if not lines:
-              continue
-
-            title = next(
-                (ln for ln in lines if detect_material(ln)), lines[0]
-            )
-            material = detect_material(title) or detect_material(text)
-            if not material:
-              continue
-
-            price_match = re.search(
-                r"(\d+[.,]\d{2})\s*€|€\s*(\d+[.,]\d{2})", text
-            )
-            if not price_match:
-              continue
-            price_str = (
-                price_match.group(1) or price_match.group(2)
-            ).replace(",", ".")
-            price = float(price_str)
-            if price < 5.0 or price > 200.0:
-              continue
-
-            brand = detect_brand(f"{title} {text}", fallback=default_brand)
-            weight_g = detect_weight_grams(title, text, 1000)
-            price_per_kg = round((price / weight_g) * 1000, 2)
-            if price_per_kg < 3.0 or price_per_kg > 150.0:
-              continue
-
-            spool_type, ams_ok = detect_spool_type(title, text, False)
-            seen_urls.add(card["href"])
-            results.append({
-                "id": f"3DJake_{abs(hash(card['href']))}",
-                "brand": brand,
-                "name": title[:90],
-                "material": material,
-                "color": "Siehe Shop",
-                "price": round(price, 2),
-                "weight_g": weight_g,
-                "price_per_kg": price_per_kg,
-                "spool_type": spool_type,
-                "ams_compatible": ams_ok,
-                "available": True,
-                "shop": "3DJake AT",
-                "url": card["href"],
-                "updated_at": now_str,
-            })
-            added += 1
-
-          print(
-              f"[3DJake - {default_brand}] {len(items)} Karten |"
-              f" {added} saubere Produkte geladen."
-          )
-        except Exception as inner_e:
-          print(f"[3DJake - {default_brand}] Fehler: {inner_e}")
-
-      browser.close()
-
-    print(f"[3DJake] Gesamt: {len(results)} saubere Produkte geladen.")
-  except Exception as e:
-    print(f"[3DJake] Fehler: {e}")
-
-  return results
-
-
 if __name__ == "__main__":
   all_filaments = []
 
@@ -517,7 +342,6 @@ if __name__ == "__main__":
     )
 
   all_filaments.extend(fetch_bambu_lab_playwright())
-  all_filaments.extend(fetch_3djake_playwright())
 
   all_filaments.sort(key=lambda x: x["price_per_kg"])
 
