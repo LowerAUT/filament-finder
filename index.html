@@ -28,12 +28,15 @@
         <p class="text-[11px] text-slate-400" id="updatedInfo">Lade Daten...</p>
       </div>
       <div class="flex items-center gap-1.5">
+        <button id="calcOpenBtn" title="Druckkosten-Rechner" class="text-xs font-medium px-2.5 py-1.5 rounded-full border border-slate-700 bg-slate-900 hover:border-emerald-500/60 transition">
+          🧮
+        </button>
         <button id="historyToggleBtn" title="Preistrend anzeigen" class="text-xs font-medium px-2.5 py-1.5 rounded-full border border-slate-700 bg-slate-900 hover:border-emerald-500/60 transition">
           📈 Trend
         </button>
         <button id="favTabBtn" class="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border border-slate-700 bg-slate-900 hover:border-rose-500/60 transition">
           <span id="favTabIcon">♡</span>
-          <span>Merkliste</span>
+          <span class="hidden sm:inline">Merkliste</span>
           <span id="favCount" class="bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded-full text-[10px]">0</span>
         </button>
       </div>
@@ -96,9 +99,15 @@
 
     <!-- Filter Panel -->
     <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-3 mb-4 space-y-3">
+      <!-- Gespeicherte Filter-Presets -->
+      <div id="presetsBar" class="hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+
       <div class="flex gap-2">
         <input id="search" type="text" placeholder="Suche nach Farbe, Serie (z.B. Matte, Olive, Silk)..."
           class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-emerald-400 transition">
+        <button id="savePresetBtn" title="Aktuelle Filter speichern" class="px-3 py-2 text-xs font-medium rounded-xl border border-amber-500/40 bg-slate-950 text-amber-300 hover:bg-amber-950/40 transition">
+          ★
+        </button>
         <button id="resetBtn" title="Filter zurücksetzen" class="px-3 py-2 text-xs font-medium rounded-xl border border-slate-700 bg-slate-950 text-slate-300 hover:text-white hover:border-slate-500 transition">
           ✕
         </button>
@@ -201,6 +210,62 @@
     </div>
   </main>
 
+  <!-- Druckkosten-Rechner Modal -->
+  <div id="calcModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold text-emerald-400">🧮 Druckkosten-Rechner</h2>
+        <button id="calcCloseBtn" class="text-slate-400 hover:text-white text-lg leading-none px-1">✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div id="calcFilamentLabel" class="hidden text-[11px] text-slate-300 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 truncate"></div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <label class="space-y-1">
+            <span class="text-slate-400">Verbrauch (g)</span>
+            <input id="calcGrams" type="number" min="1" step="1" value="100"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-400">
+          </label>
+          <label class="space-y-1">
+            <span class="text-slate-400">Preis (€/kg)</span>
+            <input id="calcPriceKg" type="number" min="1" step="0.1" value="15.00"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-400">
+          </label>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <label class="space-y-1">
+            <span class="text-slate-400">Druckzeit (h)</span>
+            <input id="calcHours" type="number" min="0" step="0.5" value="2"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-400">
+          </label>
+          <label class="space-y-1">
+            <span class="text-slate-400">Leistung (W)</span>
+            <input id="calcWatts" type="number" min="0" step="10" value="120"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-400">
+          </label>
+          <label class="space-y-1">
+            <span class="text-slate-400">€/kWh</span>
+            <input id="calcKwhPrice" type="number" min="0" step="0.01" value="0.30"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-400">
+          </label>
+        </div>
+      </div>
+      <div class="bg-slate-950 border border-emerald-500/30 rounded-xl p-3 space-y-1.5 text-xs">
+        <div class="flex justify-between text-slate-300">
+          <span>Filamentkosten:</span>
+          <span class="font-semibold text-white" id="calcFilamentCost">1,50 €</span>
+        </div>
+        <div class="flex justify-between text-slate-300">
+          <span>Stromkosten (ca.):</span>
+          <span class="font-semibold text-white" id="calcPowerCost">0,07 €</span>
+        </div>
+        <div class="border-t border-slate-800 pt-1.5 flex justify-between items-baseline">
+          <span class="font-bold text-emerald-300">Gesamt:</span>
+          <span class="text-lg font-extrabold text-emerald-400" id="calcTotalCost">1,57 €</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-40 bg-emerald-500 text-slate-950 text-xs font-bold px-4 py-2 rounded-full shadow-lg transition">
     Erledigt!
@@ -216,13 +281,13 @@
     let allData = [];
     let currentFiltered = [];
     let favorites = new Set(JSON.parse(localStorage.getItem('filament_favs') || '[]'));
+    let savedPresets = JSON.parse(localStorage.getItem('filament_presets') || '[]');
     let showFavsOnly = false;
     let selectedMaterial = '';
     let selectedColor = '';
     let displayLimit = 60;
     let historyChartInstance = null;
 
-    // Richtwerte für Gratis-Versand-Grenzen (in €, beliebig anpassbar)
     const FREE_SHIPPING_LIMITS = {
       'Filamentor': 49,
       'Elegoo EU': 50,
@@ -252,6 +317,131 @@
       blue: 'Blau', green: 'Grün', yellow: 'Gelb', orange: 'Orange',
       pink: 'Pink', purple: 'Lila'
     };
+
+    // --- Speicherbare Filter-Presets ---
+    function renderPresets() {
+      const bar = document.getElementById('presetsBar');
+      if (!savedPresets.length) {
+        bar.classList.add('hidden');
+        bar.innerHTML = '';
+        return;
+      }
+      bar.classList.remove('hidden');
+      bar.innerHTML = savedPresets.map((p, idx) => `
+        <div class="shrink-0 flex items-center bg-amber-950/30 border border-amber-500/40 rounded-full text-[11px] overflow-hidden">
+          <button onclick="applyPreset(${idx})" class="px-2.5 py-1 text-amber-200 hover:bg-amber-900/40 transition font-medium">
+            ★ ${p.name}
+          </button>
+          <button onclick="deletePreset(${idx})" title="Preset löschen" class="pr-2 pl-1 py-1 text-amber-400/70 hover:text-rose-300 transition">
+            ×
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function saveCurrentPreset() {
+      const parts = [];
+      if (selectedMaterial) parts.push(selectedMaterial);
+      if (selectedColor && COLOR_LABELS[selectedColor]) parts.push(COLOR_LABELS[selectedColor]);
+      const brand = document.getElementById('brandFilter').value;
+      if (brand) parts.push(brand);
+      const q = document.getElementById('search').value.trim();
+      if (q) parts.push(q);
+      if (document.getElementById('amsOnly').checked) parts.push('AMS');
+      if (document.getElementById('euOnly').checked) parts.push('EU');
+      if (document.getElementById('refillOnly').checked) parts.push('Refill');
+      if (document.getElementById('dealsOnly').checked) parts.push('Deals');
+
+      const defaultName = parts.length ? parts.join(' · ') : 'Mein Filter';
+      const name = prompt('Name für diesen gespeicherten Filter:', defaultName);
+      if (!name || !name.trim()) return;
+
+      savedPresets.push({
+        name: name.trim(),
+        q: document.getElementById('search').value,
+        brand: document.getElementById('brandFilter').value,
+        sort: document.getElementById('sortFilter').value,
+        maxPrice: document.getElementById('maxPriceSlider').value,
+        material: selectedMaterial,
+        color: selectedColor,
+        singleSpoolOnly: document.getElementById('singleSpoolOnly').checked,
+        dealsOnly: document.getElementById('dealsOnly').checked,
+        amsOnly: document.getElementById('amsOnly').checked,
+        refillOnly: document.getElementById('refillOnly').checked,
+        euOnly: document.getElementById('euOnly').checked,
+        inStockOnly: document.getElementById('inStockOnly').checked
+      });
+      localStorage.setItem('filament_presets', JSON.stringify(savedPresets));
+      renderPresets();
+      showToast('Filter gespeichert!');
+    }
+
+    function applyPreset(idx) {
+      const p = savedPresets[idx];
+      if (!p) return;
+      showFavsOnly = false;
+      document.getElementById('search').value = p.q || '';
+      document.getElementById('brandFilter').value = p.brand || '';
+      document.getElementById('sortFilter').value = p.sort || 'price_kg_asc';
+      document.getElementById('maxPriceSlider').value = p.maxPrice || 150;
+      selectedMaterial = p.material || '';
+      selectedColor = p.color || '';
+      document.getElementById('singleSpoolOnly').checked = p.singleSpoolOnly !== false;
+      document.getElementById('dealsOnly').checked = !!p.dealsOnly;
+      document.getElementById('amsOnly').checked = !!p.amsOnly;
+      document.getElementById('refillOnly').checked = !!p.refillOnly;
+      document.getElementById('euOnly').checked = !!p.euOnly;
+      document.getElementById('inStockOnly').checked = p.inStockOnly !== false;
+      displayLimit = 60;
+      updateMaterialChipsUI();
+      updateColorChipsUI();
+      updateFavUI();
+      render();
+      showToast(`Filter „${p.name}“ aktiv`);
+    }
+
+    function deletePreset(idx) {
+      savedPresets.splice(idx, 1);
+      localStorage.setItem('filament_presets', JSON.stringify(savedPresets));
+      renderPresets();
+    }
+
+    // --- Druckkosten-Rechner ---
+    function updateCalc() {
+      const g = parseFloat(document.getElementById('calcGrams').value) || 0;
+      const priceKg = parseFloat(document.getElementById('calcPriceKg').value) || 0;
+      const h = parseFloat(document.getElementById('calcHours').value) || 0;
+      const w = parseFloat(document.getElementById('calcWatts').value) || 0;
+      const kwhPrice = parseFloat(document.getElementById('calcKwhPrice').value) || 0;
+
+      const filamentCost = (g / 1000) * priceKg;
+      const powerCost = h * (w / 1000) * kwhPrice;
+      const total = filamentCost + powerCost;
+
+      const fmt = v => v.toFixed(2).replace('.', ',') + ' €';
+      document.getElementById('calcFilamentCost').textContent = fmt(filamentCost);
+      document.getElementById('calcPowerCost').textContent = fmt(powerCost);
+      document.getElementById('calcTotalCost').textContent = fmt(total);
+    }
+
+    function openCalcWithItem(priceKg, label, event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      if (typeof priceKg === 'number' && !isNaN(priceKg)) {
+        document.getElementById('calcPriceKg').value = priceKg.toFixed(2);
+      }
+      const lbl = document.getElementById('calcFilamentLabel');
+      if (label) {
+        lbl.textContent = label;
+        lbl.classList.remove('hidden');
+      } else {
+        lbl.classList.add('hidden');
+      }
+      updateCalc();
+      document.getElementById('calcModal').classList.remove('hidden');
+    }
 
     function getDiscountPct(item) {
       if (typeof item.base_price_per_kg === 'number' && typeof item.price_per_kg === 'number' && item.base_price_per_kg > item.price_per_kg) {
@@ -326,7 +516,6 @@
       navigator.clipboard?.writeText(text).then(() => showToast('Link kopiert!'));
     }
 
-    // Setzt Material + Farbgruppe für direkten Preisvergleich über alle Marken
     function findAlternatives(material, colorKey, event) {
       event.preventDefault();
       event.stopPropagation();
@@ -445,6 +634,7 @@
         updatedInfo.textContent = `Stand: ${lastUpdate}`;
 
         populateBrandFilter();
+        renderPresets();
         updateFavUI();
         render();
       } catch (e) {
@@ -521,12 +711,14 @@
       const id = item.id || `${item.brand}_${item.name}_${item.color}`;
       const isFav = favorites.has(id);
       const priceKg = typeof item.price_per_kg === 'number' ? item.price_per_kg.toFixed(2) : '?';
+      const priceKgNum = typeof item.price_per_kg === 'number' ? item.price_per_kg : 15;
       const priceColor = getPriceClass(item.price_per_kg);
       const price = typeof item.price === 'number' ? item.price.toFixed(2) : '?';
       const basePriceKg = typeof item.base_price_per_kg === 'number' ? item.base_price_per_kg.toFixed(2) : null;
       const discountPct = getDiscountPct(item);
       const weightLabel = item.weight_g >= 1000 ? `${(item.weight_g / 1000).toFixed(item.weight_g % 1000 === 0 ? 0 : 1)} kg` : `${item.weight_g} g`;
       const safeId = id.replace(/'/g, "\\'");
+      const calcLabel = `${item.brand || ''} ${item.name || ''} (${item.color || ''})`.replace(/'/g, "\\'");
       const shareText = `${item.brand} ${item.name} (${item.color}) – ${priceKg} €/kg (${item.shop}): ${item.url}`.replace(/'/g, "\\'");
       const dotColor = detectColorDot(item.color);
       const colKey = detectColorKey(item);
@@ -569,7 +761,11 @@
               ${item.ams_compatible ? '<span class="bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 px-2 py-0.5 rounded-md">AMS</span>' : ''}
               ${item.available === false ? '<span class="bg-amber-950/70 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md">Ausverkauft</span>' : ''}
             </div>
-            <div class="flex items-center gap-1">
+            <div class="flex items-center gap-0.5">
+              <button onclick="openCalcWithItem(${priceKgNum}, '${calcLabel}', event)" title="Druckkosten berechnen"
+                class="text-xs leading-none px-1.5 py-1 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-slate-800 transition">
+                🧮
+              </button>
               <button onclick="findAlternatives('${item.material || ''}', '${colKey}', event)" title="Günstigere Alternativen (${item.material || ''}${COLOR_LABELS[colKey] ? ' · ' + COLOR_LABELS[colKey] : ''})"
                 class="text-xs font-bold leading-none px-1.5 py-1 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-slate-800 transition">
                 ≈
@@ -662,7 +858,6 @@
         return;
       }
 
-      // Merkliste nach Shop gruppiert anzeigen
       if (showFavsOnly) {
         const groups = {};
         filtered.forEach(item => {
@@ -719,12 +914,25 @@
       }
     }
 
+    // Event Listeners
     ['search', 'brandFilter', 'sortFilter', 'maxPriceSlider', 'singleSpoolOnly', 'dealsOnly', 'amsOnly', 'refillOnly', 'euOnly', 'inStockOnly'].forEach(id => {
       document.getElementById(id).addEventListener(id === 'search' || id === 'maxPriceSlider' ? 'input' : 'change', () => {
         displayLimit = 60;
         render();
       });
     });
+
+    ['calcGrams', 'calcPriceKg', 'calcHours', 'calcWatts', 'calcKwhPrice'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updateCalc);
+    });
+
+    document.getElementById('calcOpenBtn').addEventListener('click', () => openCalcWithItem(null, null));
+    document.getElementById('calcCloseBtn').addEventListener('click', () => document.getElementById('calcModal').classList.add('hidden'));
+    document.getElementById('calcModal').addEventListener('click', (e) => {
+      if (e.target.id === 'calcModal') document.getElementById('calcModal').classList.add('hidden');
+    });
+
+    document.getElementById('savePresetBtn').addEventListener('click', saveCurrentPreset);
 
     document.querySelectorAll('.mat-chip').forEach(btn => {
       btn.addEventListener('click', () => {
