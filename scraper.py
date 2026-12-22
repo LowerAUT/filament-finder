@@ -296,11 +296,6 @@ def fetch_bambu_lab_playwright():
           f"[Bambu Lab] Gefundene /products/-Links: {cards['totalLinks']} |"
           f" Mit Preis: {len(cards['items'])}"
       )
-      if cards["items"]:
-        print(
-            f"[Bambu Lab] DEBUG Beispiel 0:"
-            f" {repr(cards['items'][0]['text'][:140])}"
-        )
       browser.close()
 
     for card in cards["items"]:
@@ -368,12 +363,13 @@ def fetch_3djake_playwright():
   seen_urls = set()
   now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
 
+  # Direkte 3DJake-Such-URLs für die gewünschten Marken
   targets = [
-      ("eSUN", "https://www.3djake.at/esun/filamente"),
-      ("Polymaker", "https://www.3djake.at/polymaker/filamente"),
-      ("Extrudr", "https://www.3djake.at/extrudr/filamente"),
-      ("Fiberlogy", "https://www.3djake.at/fiberlogy/filamente"),
-      ("Spectrum", "https://www.3djake.at/spectrum-filaments/filamente"),
+      ("eSUN", "https://www.3djake.at/suche?q=eSUN+Filament"),
+      ("Polymaker", "https://www.3djake.at/suche?q=Polymaker+Filament"),
+      ("Extrudr", "https://www.3djake.at/suche?q=Extrudr+Filament"),
+      ("Fiberlogy", "https://www.3djake.at/suche?q=Fiberlogy+Filament"),
+      ("Spectrum", "https://www.3djake.at/suche?q=Spectrum+Filament"),
   ]
 
   try:
@@ -386,16 +382,25 @@ def fetch_3djake_playwright():
       "() => {"
       "  const items = [];"
       "  const seen = new Set();"
-      "  const boxes = Array.from(document.querySelectorAll('article, .product-item, .product-box, [data-product-id], .listing__item'));"
-      "  for (const box of boxes) {"
-      "    const a = box.querySelector('a[href]');"
-      "    if (!a) continue;"
+      "  const links = Array.from(document.querySelectorAll('main a[href], .search-results a[href], a[href]'));"
+      "  for (const a of links) {"
       "    const href = a.href;"
-      "    if (seen.has(href)) continue;"
-      "    const t = (box.innerText || '').trim();"
-      "    if (!t.includes('€')) continue;"
-      "    seen.add(href);"
-      "    items.push({ href, text: t });"
+      "    if (!href.includes('3djake.at/') || seen.has(href)) continue;"
+      "    if (href.includes('?') || href.includes('#') || href.includes('/suche')) continue;"
+      "    let el = a;"
+      "    let foundText = '';"
+      "    for (let i = 0; i < 4 && el; i++) {"
+      "      const t = (el.innerText || '').trim();"
+      "      if (t.includes('€') && t.length > 20 && t.length < 300) {"
+      "        foundText = t;"
+      "        break;"
+      "      }"
+      "      el = el.parentElement;"
+      "    }"
+      "    if (foundText) {"
+      "      seen.add(href);"
+      "      items.push({ href, text: foundText });"
+      "    }"
       "  }"
       "  return items;"
       "}"
@@ -415,7 +420,7 @@ def fetch_3djake_playwright():
       for default_brand, page_url in targets:
         try:
           page.goto(page_url, wait_until="domcontentloaded", timeout=35000)
-          page.wait_for_timeout(2500)
+          page.wait_for_timeout(3000)
           for _ in range(3):
             page.mouse.wheel(0, 2000)
             page.wait_for_timeout(600)
@@ -483,7 +488,7 @@ def fetch_3djake_playwright():
             added += 1
 
           print(
-              f"[3DJake - {default_brand}] {len(items)} Produktboxen |"
+              f"[3DJake - {default_brand}] {len(items)} Karten |"
               f" {added} saubere Produkte geladen."
           )
         except Exception as inner_e:
