@@ -141,7 +141,7 @@
         <button data-mat="PC" class="mat-chip shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500">PC</button>
       </div>
 
-      <!-- Color Quick Chips (erweitert um alle gängigen Farben) -->
+      <!-- Color Quick Chips (über mehrere Zeilen umgebrochen) -->
       <div class="flex flex-wrap gap-1.5 pb-0.5" id="colorChips">
         <button data-col="" class="col-chip shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-emerald-500/20 border-emerald-500/60 text-emerald-300">Alle Farben</button>
         <button data-col="black" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-slate-900 border border-slate-500"></span>Schwarz</button>
@@ -163,8 +163,8 @@
         <button data-col="effect" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-pink-500 via-yellow-400 to-cyan-400"></span>Effekt / Bunt</button>
       </div>
 
-      <!-- Brand & Sort Dropdowns -->
-      <div class="grid grid-cols-2 gap-2">
+      <!-- Brand, Weight & Sort Dropdowns -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
         <select id="brandFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-400">
           <option value="">Alle Marken</option>
         </select>
@@ -178,7 +178,7 @@
           <option value="large">≥ 3 kg (Bulk)</option>
         </select>
 
-        <select id="sortFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-400">
+        <select id="sortFilter" class="col-span-2 sm:col-span-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-400">
           <option value="price_kg_asc">€/kg aufsteigend</option>
           <option value="discount_desc">Größter Rabatt</option>
           <option value="price_kg_desc">€/kg absteigend</option>
@@ -421,6 +421,8 @@
       if (selectedColor && COLOR_LABELS[selectedColor]) parts.push(COLOR_LABELS[selectedColor]);
       const brand = document.getElementById('brandFilter').value;
       if (brand) parts.push(brand);
+      const weight = document.getElementById('weightFilter').value;
+      if (weight) parts.push(weight);
       const q = document.getElementById('search').value.trim();
       if (q) parts.push(q);
       if (document.getElementById('amsOnly').checked) parts.push('AMS');
@@ -436,6 +438,7 @@
         name: name.trim(),
         q: document.getElementById('search').value,
         brand: document.getElementById('brandFilter').value,
+        weight: document.getElementById('weightFilter').value,
         sort: document.getElementById('sortFilter').value,
         maxPrice: document.getElementById('maxPriceSlider').value,
         material: selectedMaterial,
@@ -458,6 +461,7 @@
       showFavsOnly = false;
       document.getElementById('search').value = p.q || '';
       document.getElementById('brandFilter').value = p.brand || '';
+      document.getElementById('weightFilter').value = p.weight || '';
       document.getElementById('sortFilter').value = p.sort || 'price_kg_asc';
       document.getElementById('maxPriceSlider').value = p.maxPrice || 150;
       selectedMaterial = p.material || '';
@@ -607,6 +611,7 @@
       selectedMaterial = material || '';
       selectedColor = colorKey || '';
       document.getElementById('brandFilter').value = '';
+      document.getElementById('weightFilter').value = '';
       document.getElementById('search').value = '';
       document.getElementById('sortFilter').value = 'price_kg_asc';
       displayLimit = 60;
@@ -961,6 +966,7 @@
       const rawQuery = document.getElementById('search').value.trim();
       const q = rawQuery.toLowerCase();
       const brand = document.getElementById('brandFilter').value;
+      const weightFilter = document.getElementById('weightFilter').value;
       const sort = document.getElementById('sortFilter').value;
       const maxPrice = parseFloat(document.getElementById('maxPriceSlider').value);
       const singleSpoolOnly = document.getElementById('singleSpoolOnly').checked;
@@ -977,6 +983,14 @@
         const id = item.id || `${item.brand}_${item.name}_${item.color}`;
         if (showFavsOnly && !favorites.has(id)) return false;
         if (brand && item.brand !== brand) return false;
+        if (weightFilter) {
+          const w = item.weight_g || 0;
+          if (weightFilter === 'small' && w > 500) return false;
+          if (weightFilter === '750' && (w < 600 || w > 850)) return false;
+          if (weightFilter === '1000' && (w < 900 || w > 1100)) return false;
+          if (weightFilter === '2000' && (w < 1500 || w > 2500)) return false;
+          if (weightFilter === 'large' && w < 3000) return false;
+        }
         if (selectedMaterial && item.material !== selectedMaterial) return false;
         if (selectedColor && !matchesColorChip(item, selectedColor)) return false;
         if (maxPrice < 150 && (item.price_per_kg || 999) > maxPrice) return false;
@@ -1096,7 +1110,7 @@
       });
     });
 
-    ['search', 'brandFilter', 'sortFilter', 'maxPriceSlider', 'singleSpoolOnly', 'dealsOnly', 'amsOnly', 'refillOnly', 'euOnly', 'inStockOnly'].forEach(id => {
+    ['search', 'brandFilter', 'weightFilter', 'sortFilter', 'maxPriceSlider', 'singleSpoolOnly', 'dealsOnly', 'amsOnly', 'refillOnly', 'euOnly', 'inStockOnly'].forEach(id => {
       document.getElementById(id).addEventListener(id === 'search' || id === 'maxPriceSlider' ? 'input' : 'change', () => {
         displayLimit = 60;
         render();
@@ -1166,6 +1180,7 @@
     document.getElementById('resetBtn').addEventListener('click', () => {
       document.getElementById('search').value = '';
       document.getElementById('brandFilter').value = '';
+      document.getElementById('weightFilter').value = '';
       document.getElementById('sortFilter').value = 'price_kg_asc';
       document.getElementById('maxPriceSlider').value = 150;
       document.getElementById('singleSpoolOnly').checked = true;
