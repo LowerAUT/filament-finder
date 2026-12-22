@@ -149,8 +149,8 @@
     let selectedMaterial = '';
     let displayLimit = 60;
 
-    // Erkennt Mehrpacks / Bundles / Staffelpreise
     function isMultiPack(item) {
+      if (item.is_bulk_price) return true;
       if ((item.weight_g || 0) > 1200) return true;
       const text = `${item.name || ''} ${item.color || ''}`.toLowerCase();
       return /\b(\d+\s*pack|\d+\s*rolls?|\d+\s*spools?|\d+\s*spulen|\d+\s*x\s*\d+|bundle|bulk|multi|value\s*pack|combo|kit|set)\b/.test(text);
@@ -315,11 +315,13 @@
         const priceKg = typeof item.price_per_kg === 'number' ? item.price_per_kg.toFixed(2) : '?';
         const priceColor = getPriceClass(item.price_per_kg);
         const price = typeof item.price === 'number' ? item.price.toFixed(2) : '?';
+        const basePriceKg = typeof item.base_price_per_kg === 'number' ? item.base_price_per_kg.toFixed(2) : null;
         const weightLabel = item.weight_g >= 1000 ? `${(item.weight_g / 1000).toFixed(item.weight_g % 1000 === 0 ? 0 : 1)} kg` : `${item.weight_g} g`;
         const safeId = id.replace(/'/g, "\\'");
         const dotColor = detectColorDot(item.color);
         const isUs = (item.shop || '').includes('US→EUR');
-        const isBundle = isMultiPack(item);
+        const isBulk = !!item.is_bulk_price;
+        const isBundle = !isBulk && isMultiPack(item);
 
         return `
         <a href="${item.url || '#'}" target="_blank"
@@ -340,13 +342,17 @@
               </div>
             </div>
             <div class="text-right shrink-0 flex flex-col items-end">
-              <div class="text-lg font-extrabold ${priceColor} leading-none">${priceKg} <span class="text-xs font-semibold opacity-80">€/kg</span></div>
+              <div class="flex items-baseline gap-1.5">
+                ${basePriceKg ? `<span class="text-xs text-slate-500 line-through">${basePriceKg} €</span>` : ''}
+                <span class="text-lg font-extrabold ${priceColor} leading-none">${priceKg} <span class="text-xs font-semibold opacity-80">€/kg</span></span>
+              </div>
               <div class="text-[11px] text-slate-400 mt-1">${price} € · ${weightLabel}</div>
             </div>
           </div>
           <div class="mt-2.5 flex items-center justify-between gap-2">
             <div class="flex flex-wrap gap-1.5 text-[10px] font-medium">
               <span class="px-2 py-0.5 rounded-md ${isUs ? 'bg-indigo-950/80 text-indigo-300 border border-indigo-800/60' : 'bg-slate-800 text-slate-300'}">${item.shop || ''}</span>
+              ${isBulk ? '<span class="bg-amber-950/80 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md">Ab-Preis (Bulk)</span>' : ''}
               ${isBundle ? '<span class="bg-violet-950/80 text-violet-300 border border-violet-800/60 px-2 py-0.5 rounded-md">Bundle</span>' : ''}
               ${item.ams_compatible ? '<span class="bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 px-2 py-0.5 rounded-md">AMS</span>' : ''}
               ${item.available === false ? '<span class="bg-amber-950/70 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md">Ausverkauft</span>' : ''}
