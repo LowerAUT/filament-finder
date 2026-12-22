@@ -23,12 +23,6 @@ SHOPIFY_STORES = [
         "default_ams": False,
     },
     {
-        "shop_name": "Jayo",
-        "base_url": "https://jayo3d.com",
-        "brand_label": "Jayo",
-        "default_ams": True,
-    },
-    {
         "shop_name": "Anycubic EU",
         "base_url": "https://eu.anycubic.com",
         "brand_label": "Anycubic",
@@ -38,24 +32,6 @@ SHOPIFY_STORES = [
         "shop_name": "Eryone",
         "base_url": "https://eryone3d.com",
         "brand_label": "Eryone",
-        "default_ams": False,
-    },
-]
-
-# Zusätzliche Collection-Seiten, falls /products.json auf der Hauptdomain 404 liefert
-COLLECTION_FALLBACKS = [
-    {
-        "shop_name": "Bambu Lab EU",
-        "base_url": "https://eu.store.bambulab.com",
-        "collection_url": "https://eu.store.bambulab.com/de/collections/bambu-lab-3d-printer-filament",
-        "brand_label": "Bambu Lab",
-        "default_ams": True,
-    },
-    {
-        "shop_name": "eSUN EU",
-        "base_url": "https://esun3dstoreeu.com",
-        "collection_url": "https://esun3dstoreeu.com/collections/filament",
-        "brand_label": "eSUN",
         "default_ams": False,
     },
 ]
@@ -196,112 +172,99 @@ def fetch_shopify_products(shop_name, base_url, brand_label, default_ams=True):
     return results
 
 
-def fetch_collection_json_or_html(shop_name, base_url, collection_url, brand_label, default_ams=True):
-    """Versucht erst /products.json auf der Collection, danach eingebettetes JSON im HTML."""
+def fetch_bambu_lab_playwright():
     results = []
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    url = "https://eu.store.bambulab.com/de/collections/bambu-lab-3d-printer-filament"
 
-    # 1. Versuch: Collection-spezifisches products.json
-    json_url = f"{collection_url.rstrip('/')}/products.json?limit=250"
     try:
-        req = urllib.request.Request(json_url, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=15) as response:
-            data = json.loads(response.read().decode("utf-8"))
-        for product in data.get("products", []):
-            title = product.get("title", "")
-            material = detect_material(title)
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("[Bambu Lab EU (Playwright)] Playwright nicht installiert – übersprungen.")
+        return results
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context(
+                user_agent=HEADERS["User-Agent"],
+                locale="de-AT",
+                viewport={"width": 1280, "height": 900},
+            )
+            page = context.new_page()
+            page.goto(url, wait_until="networkidle", timeout=45000)
+
+            # Einmal nach unten scrollen, damit alle Produktkarten nachgeladen werden
+            for _ in range(4):
+                page.mouse.wheel(0, 2000)
+                page.wait_for_timeout(1200)
+
+            # Alle Produkt-Links einsammeln, die einen Preis enthalten
+            cards = page.evaluate("""() => {
+                const links = Array.from(document.querySelectorAll('a[href*="/products/"]'));
+                const seen = new Set();
+                const items = [];
+                for (const a of links) {
+                    const href = a.href;
+                    if (seen.has(href)) continue;
+                    const text = (a.innerText || '').trim();
+                    if (!text || !text.includes('€')) continue;
+                    seen.add(href);
+                    items.push({ href, text });
+                }
+                return items;
+            }""")
+
+            browser.close()
+
+        for card in cards:
+            text = card["text"]
+            lines = [line.strip() for line in text.splitlines() if line.strip()]
+            if not lines:
+                continue
+
+            # Ersten sinnvollen Titel finden
+            title = lines[0]
+            material = detect_material(title) or detect_material(text)
             if not material:
                 continue
-            handle = product.get("handle", "")
-            for variant in product.get("variants", []):
-                price_str = variant.get("price")
-                if not price_str:
-                    continue
-                price = float(price_str)
-                if price <= 0.5:
-                    continue
-                variant_title = variant.get("title", "")
-                weight_g = detect_weight_grams(title, variant_title, variant.get("grams", 0))
-                price_per_kg = round((price / weight_g) * 1000, 2)
-                if price_per_kg < 3.0 or price_per_kg > 150.0:
-                    continue
-                spool_type, ams_ok = detect_spool_type(title, variant_title, default_ams)
-                results.append({
-                    "id": f"{brand_label}_{variant.get('id', handle)}",
-                    "brand": brand_label,
-                    "name": title,
-                    "material": material,
-                    "color": variant_title if variant_title != "Default Title" else "Standard",
-                    "price": round(price, 2),
-                    "weight_g": weight_g,
-                    "price_per_kg": price_per_kg,
-                    "spool_type": spool_type,
-                    "ams_compatible": ams_ok,
-                    "available": variant.get("available", True),
-                    "shop": shop_name,
-                    "url": f"{base_url.rstrip('/')}/products/{handle}",
-                    "updated_at": now_str,
-                })
-        if results:
-            print(f"[{shop_name} (Collection-JSON)] {len(results)} Varianten geladen.")
-            return results
-    except Exception as e:
-        print(f"[{shop_name} (Collection-JSON)] nicht verfügbar: {e}")
 
-    # 2. Versuch: HTML abrufen und nach Produkt-JSON (JSON-LD / Embedded Data) suchen
-    try:
-        req = urllib.request.Request(collection_url, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=15) as response:
-            html = response.read().decode("utf-8", errors="ignore")
-
-        ld_blocks = re.findall(
-            r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
-            html,
-            re.DOTALL | re.IGNORECASE,
-        )
-        for block in ld_blocks:
-            try:
-                parsed = json.loads(block.strip())
-            except Exception:
+            # Preis aus dem Text extrahieren (z.B. "19,99 €" oder "€19.99")
+            price_match = re.search(r"(\d+[.,]\d{2})\s*€|€\s*(\d+[.,]\d{2})", text)
+            if not price_match:
                 continue
-            items = parsed.get("itemListElement", []) if isinstance(parsed, dict) else []
-            for entry in items:
-                item = entry.get("item", entry) if isinstance(entry, dict) else {}
-                title = item.get("name", "")
-                material = detect_material(title)
-                if not material:
-                    continue
-                offers = item.get("offers", {})
-                if isinstance(offers, list) and offers:
-                    offers = offers[0]
-                price_raw = offers.get("price") if isinstance(offers, dict) else None
-                if not price_raw:
-                    continue
-                price = float(str(price_raw).replace(",", "."))
-                weight_g = detect_weight_grams(title, "", 1000)
-                price_per_kg = round((price / weight_g) * 1000, 2)
-                if price_per_kg < 3.0 or price_per_kg > 150.0:
-                    continue
-                spool_type, ams_ok = detect_spool_type(title, "", default_ams)
-                results.append({
-                    "id": f"{brand_label}_{abs(hash(title))}",
-                    "brand": brand_label,
-                    "name": title,
-                    "material": material,
-                    "color": "Standard",
-                    "price": round(price, 2),
-                    "weight_g": weight_g,
-                    "price_per_kg": price_per_kg,
-                    "spool_type": spool_type,
-                    "ams_compatible": ams_ok,
-                    "available": True,
-                    "shop": shop_name,
-                    "url": item.get("url", collection_url),
-                    "updated_at": now_str,
-                })
-        print(f"[{shop_name} (HTML)] {len(results)} Varianten geladen.")
+            price_str = (price_match.group(1) or price_match.group(2)).replace(",", ".")
+            price = float(price_str)
+            if price < 5.0 or price > 150.0:
+                continue
+
+            weight_g = detect_weight_grams(title, text, 1000)
+            price_per_kg = round((price / weight_g) * 1000, 2)
+            if price_per_kg < 3.0 or price_per_kg > 150.0:
+                continue
+
+            spool_type, ams_ok = detect_spool_type(title, text, True)
+
+            results.append({
+                "id": f"BambuLab_{abs(hash(card['href']))}",
+                "brand": "Bambu Lab",
+                "name": title,
+                "material": material,
+                "color": "Siehe Shop",
+                "price": round(price, 2),
+                "weight_g": weight_g,
+                "price_per_kg": price_per_kg,
+                "spool_type": spool_type,
+                "ams_compatible": ams_ok,
+                "available": True,
+                "shop": "Bambu Lab EU",
+                "url": card["href"],
+                "updated_at": now_str,
+            })
+
+        print(f"[Bambu Lab EU (Playwright)] {len(results)} Produkte geladen.")
     except Exception as e:
-        print(f"[{shop_name} (HTML)] Fehler: {e}")
+        print(f"[Bambu Lab EU (Playwright)] Fehler: {e}")
 
     return results
 
@@ -319,16 +282,7 @@ if __name__ == "__main__":
             )
         )
 
-    for store in COLLECTION_FALLBACKS:
-        all_filaments.extend(
-            fetch_collection_json_or_html(
-                store["shop_name"],
-                store["base_url"],
-                store["collection_url"],
-                store["brand_label"],
-                store["default_ams"],
-            )
-        )
+    all_filaments.extend(fetch_bambu_lab_playwright())
 
     all_filaments.sort(key=lambda x: x["price_per_kg"])
 
