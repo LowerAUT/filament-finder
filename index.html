@@ -6,14 +6,16 @@
   <meta name="theme-color" content="#020617">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.json">
   <title>Filament Radar (P1S)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    mark { background: rgba(16, 185, 129, 0.25); color: #a7f3d0; border-radius: 3px; padding: 0 2px; }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen pb-16 selection:bg-emerald-500/30">
+<body class="bg-slate-950 text-slate-100 min-h-screen pb-20 selection:bg-emerald-500/30">
   <!-- Sticky Header -->
   <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 px-4 py-3">
     <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
@@ -33,33 +35,51 @@
   </header>
 
   <main class="max-w-3xl mx-auto px-4 pt-4">
+    <!-- Merklisten-Summenleiste (nur sichtbar im Merklisten-Modus) -->
+    <div id="favSummaryBar" class="hidden mb-4 bg-rose-950/30 border border-rose-500/30 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-3">
+        <span class="font-bold text-rose-200" id="favSumCount">0 Spulen</span>
+        <span class="text-slate-400">•</span>
+        <span class="text-slate-200">Ø <strong class="text-emerald-300" id="favSumAvg">-</strong> €/kg</span>
+        <span class="text-slate-400">•</span>
+        <span class="text-slate-200">Gesamt: <strong class="text-white" id="favSumTotal">-</strong> €</span>
+      </div>
+      <button id="clearFavsBtn" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/80 border border-rose-500/30 text-rose-300 hover:bg-rose-950 transition">
+        Merkliste leeren
+      </button>
+    </div>
+
     <!-- Stats Bar -->
-    <div class="grid grid-cols-3 gap-2 mb-4" id="statsBar">
-      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-2.5 text-center">
-        <div class="text-[10px] uppercase tracking-wider text-slate-400">Angebote</div>
-        <div class="text-base font-bold text-slate-100" id="statCount">-</div>
+    <div class="grid grid-cols-4 gap-2 mb-4" id="statsBar">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-2 text-center">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Angebote</div>
+        <div class="text-sm sm:text-base font-bold text-slate-100" id="statCount">-</div>
       </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-2.5 text-center">
-        <div class="text-[10px] uppercase tracking-wider text-slate-400">Top-Preis</div>
-        <div class="text-base font-bold text-emerald-400" id="statMin">-</div>
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-2 text-center">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Top-Preis</div>
+        <div class="text-sm sm:text-base font-bold text-emerald-400" id="statMin">-</div>
       </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-2.5 text-center">
-        <div class="text-[10px] uppercase tracking-wider text-slate-400">Marken</div>
-        <div class="text-base font-bold text-slate-100" id="statBrands">-</div>
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-2 text-center">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Ø Preis</div>
+        <div class="text-sm sm:text-base font-bold text-sky-300" id="statAvg">-</div>
+      </div>
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-2 text-center">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Marken</div>
+        <div class="text-sm sm:text-base font-bold text-slate-100" id="statBrands">-</div>
       </div>
     </div>
 
-    <!-- Search & Quick Material Chips -->
+    <!-- Filter Panel -->
     <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-3 mb-4 space-y-3">
       <div class="flex gap-2">
-        <input id="search" type="text" placeholder="Suche nach Farbe, Serie (z.B. Matte, Black, Silk)..."
+        <input id="search" type="text" placeholder="Suche nach Farbe, Serie (z.B. Matte, Olive, Silk)..."
           class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-emerald-400 transition">
         <button id="resetBtn" title="Filter zurücksetzen" class="px-3 py-2 text-xs font-medium rounded-xl border border-slate-700 bg-slate-950 text-slate-300 hover:text-white hover:border-slate-500 transition">
           ✕
         </button>
       </div>
 
-      <!-- Quick Material Pills -->
+      <!-- Material Quick Chips -->
       <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="materialChips">
         <button data-mat="" class="mat-chip shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition bg-emerald-500/20 border-emerald-500/60 text-emerald-300">Alle</button>
         <button data-mat="PLA" class="mat-chip shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500">PLA</button>
@@ -71,6 +91,21 @@
         <button data-mat="PC" class="mat-chip shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500">PC</button>
       </div>
 
+      <!-- Color Quick Chips -->
+      <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5" id="colorChips">
+        <button data-col="" class="col-chip shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-emerald-500/20 border-emerald-500/60 text-emerald-300">Alle Farben</button>
+        <button data-col="black" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-slate-900 border border-slate-500"></span>Schwarz</button>
+        <button data-col="white" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-slate-100 border border-slate-400"></span>Weiß</button>
+        <button data-col="grey" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>Grau</button>
+        <button data-col="red" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>Rot</button>
+        <button data-col="blue" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>Blau</button>
+        <button data-col="green" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-green-500"></span>Grün</button>
+        <button data-col="yellow" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span>Gelb</button>
+        <button data-col="orange" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span>Orange</button>
+        <button data-col="pink" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-pink-500"></span>Pink</button>
+        <button data-col="purple" class="col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300"><span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>Lila</button>
+      </div>
+
       <!-- Brand & Sort Dropdowns -->
       <div class="grid grid-cols-2 gap-2">
         <select id="brandFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-400">
@@ -79,6 +114,7 @@
 
         <select id="sortFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-emerald-400">
           <option value="price_kg_asc">€/kg aufsteigend</option>
+          <option value="discount_desc">Größter Rabatt</option>
           <option value="price_kg_desc">€/kg absteigend</option>
           <option value="price_asc">Gesamtpreis aufst.</option>
           <option value="brand_asc">Marke A–Z</option>
@@ -86,7 +122,7 @@
       </div>
 
       <!-- Max Price Slider -->
-      <div class="pt-1">
+      <div class="pt-0.5">
         <div class="flex justify-between text-[11px] text-slate-400 mb-1">
           <span>Max. Preis pro kg</span>
           <span class="font-semibold text-emerald-400" id="maxPriceLabel">Alle Preise (bis 150 €)</span>
@@ -100,6 +136,10 @@
         <label class="flex items-center gap-1.5 bg-slate-950 border border-emerald-500/40 rounded-lg px-2.5 py-1.5 cursor-pointer select-none">
           <input id="singleSpoolOnly" type="checkbox" checked class="accent-emerald-400">
           <span class="text-emerald-200 font-medium">Nur 1 Spule</span>
+        </label>
+        <label class="flex items-center gap-1.5 bg-slate-950 border border-rose-500/30 rounded-lg px-2.5 py-1.5 cursor-pointer select-none">
+          <input id="dealsOnly" type="checkbox" class="accent-rose-400">
+          <span class="text-rose-200">Nur Deals</span>
         </label>
         <label class="flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 cursor-pointer select-none">
           <input id="amsOnly" type="checkbox" class="accent-emerald-400">
@@ -136,6 +176,11 @@
     </div>
   </main>
 
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-40 bg-emerald-500 text-slate-950 text-xs font-bold px-4 py-2 rounded-full shadow-lg transition">
+    Link kopiert!
+  </div>
+
   <!-- Scroll to Top Button -->
   <button id="scrollTopBtn" title="Nach oben"
     class="hidden fixed bottom-5 right-5 z-30 w-10 h-10 rounded-full bg-emerald-500 text-slate-950 font-bold shadow-lg shadow-emerald-950/60 flex items-center justify-center hover:bg-emerald-400 transition">
@@ -147,13 +192,39 @@
     let favorites = new Set(JSON.parse(localStorage.getItem('filament_favs') || '[]'));
     let showFavsOnly = false;
     let selectedMaterial = '';
+    let selectedColor = '';
     let displayLimit = 60;
+
+    function getDiscountPct(item) {
+      if (typeof item.base_price_per_kg === 'number' && typeof item.price_per_kg === 'number' && item.base_price_per_kg > item.price_per_kg) {
+        return Math.round((1 - item.price_per_kg / item.base_price_per_kg) * 100);
+      }
+      return 0;
+    }
 
     function isMultiPack(item) {
       if (item.is_bulk_price) return true;
       if ((item.weight_g || 0) > 1200) return true;
       const text = `${item.name || ''} ${item.color || ''}`.toLowerCase();
       return /\b(\d+\s*pack|\d+\s*rolls?|\d+\s*spools?|\d+\s*spulen|\d+\s*x\s*\d+|bundle|bulk|multi|value\s*pack|combo|kit|set)\b/.test(text);
+    }
+
+    function matchesColorChip(item, colKey) {
+      if (!colKey) return true;
+      const c = `${item.color || ''} ${item.name || ''}`.toLowerCase();
+      const map = {
+        black: ['black', 'schwarz', 'charcoal', 'obsidian'],
+        white: ['white', 'weiß', 'weiss', 'ivory'],
+        grey: ['grey', 'gray', 'grau', 'silver', 'silber', 'ash'],
+        red: ['red', 'rot', 'crimson', 'ruby', 'scarlet'],
+        blue: ['blue', 'blau', 'cyan', 'navy', 'cobalt', 'azure'],
+        green: ['green', 'grün', 'olive', 'mint', 'lime', 'emerald', 'sage'],
+        yellow: ['yellow', 'gelb', 'lemon', 'gold'],
+        orange: ['orange', 'amber', 'peach'],
+        pink: ['pink', 'rosa', 'magenta', 'sakura', 'rose'],
+        purple: ['purple', 'violet', 'lila', 'lavender']
+      };
+      return (map[colKey] || []).some(w => c.includes(w));
     }
 
     function detectColorDot(colorName) {
@@ -175,11 +246,30 @@
       return null;
     }
 
+    function highlightText(text, query) {
+      if (!query || query.length < 2) return text;
+      const safe = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return String(text || '').replace(new RegExp(`(${safe})`, 'gi'), '<mark>$1</mark>');
+    }
+
     function getPriceClass(priceKg) {
       if (typeof priceKg !== 'number') return 'text-slate-300';
       if (priceKg <= 15) return 'text-emerald-400';
       if (priceKg <= 22) return 'text-sky-300';
       return 'text-amber-300';
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 1800);
+    }
+
+    function copyShare(text, event) {
+      event.preventDefault();
+      event.stopPropagation();
+      navigator.clipboard?.writeText(text).then(() => showToast('In Zwischenablage kopiert!'));
     }
 
     async function loadData() {
@@ -206,12 +296,17 @@
 
     function populateBrandFilter() {
       const brandSelect = document.getElementById('brandFilter');
-      brandSelect.innerHTML = '<option value="">Alle Marken</option>';
-      const brands = [...new Set(allData.map(item => item.brand).filter(Boolean))].sort();
+      const counts = {};
+      allData.forEach(item => {
+        if (!item.brand) return;
+        counts[item.brand] = (counts[item.brand] || 0) + 1;
+      });
+      const brands = Object.keys(counts).sort();
+      brandSelect.innerHTML = `<option value="">Alle Marken (${allData.length.toLocaleString('de-DE')})</option>`;
       brands.forEach(brand => {
         const opt = document.createElement('option');
         opt.value = brand;
-        opt.textContent = brand;
+        opt.textContent = `${brand} (${counts[brand].toLocaleString('de-DE')})`;
         brandSelect.appendChild(opt);
       });
       document.getElementById('statBrands').textContent = brands.length;
@@ -234,32 +329,42 @@
       document.getElementById('favCount').textContent = favorites.size;
       const btn = document.getElementById('favTabBtn');
       const icon = document.getElementById('favTabIcon');
+      const sumBar = document.getElementById('favSummaryBar');
       if (showFavsOnly) {
         btn.classList.add('border-rose-500', 'bg-rose-950/50', 'text-rose-200');
         icon.textContent = '♥';
+        sumBar.classList.remove('hidden');
       } else {
         btn.classList.remove('border-rose-500', 'bg-rose-950/50', 'text-rose-200');
         icon.textContent = '♡';
+        sumBar.classList.add('hidden');
       }
     }
 
     function updateMaterialChipsUI() {
       document.querySelectorAll('.mat-chip').forEach(btn => {
-        const isActive = btn.dataset.mat === selectedMaterial;
-        if (isActive) {
-          btn.className = 'mat-chip shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition bg-emerald-500/20 border-emerald-500/60 text-emerald-300';
-        } else {
-          btn.className = 'mat-chip shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500';
-        }
+        btn.className = btn.dataset.mat === selectedMaterial
+          ? 'mat-chip shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition bg-emerald-500/20 border-emerald-500/60 text-emerald-300'
+          : 'mat-chip shrink-0 px-3 py-1 rounded-full text-xs font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500';
+      });
+    }
+
+    function updateColorChipsUI() {
+      document.querySelectorAll('.col-chip').forEach(btn => {
+        btn.className = btn.dataset.col === selectedColor
+          ? 'col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-emerald-500/20 border-emerald-500/60 text-emerald-300'
+          : 'col-chip shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition bg-slate-950 border-slate-700 text-slate-300';
       });
     }
 
     function render() {
-      const q = document.getElementById('search').value.toLowerCase();
+      const rawQuery = document.getElementById('search').value.trim();
+      const q = rawQuery.toLowerCase();
       const brand = document.getElementById('brandFilter').value;
       const sort = document.getElementById('sortFilter').value;
       const maxPrice = parseFloat(document.getElementById('maxPriceSlider').value);
       const singleSpoolOnly = document.getElementById('singleSpoolOnly').checked;
+      const dealsOnly = document.getElementById('dealsOnly').checked;
       const amsOnly = document.getElementById('amsOnly').checked;
       const refillOnly = document.getElementById('refillOnly').checked;
       const euOnly = document.getElementById('euOnly').checked;
@@ -273,8 +378,10 @@
         if (showFavsOnly && !favorites.has(id)) return false;
         if (brand && item.brand !== brand) return false;
         if (selectedMaterial && item.material !== selectedMaterial) return false;
+        if (selectedColor && !matchesColorChip(item, selectedColor)) return false;
         if (maxPrice < 150 && (item.price_per_kg || 999) > maxPrice) return false;
         if (singleSpoolOnly && isMultiPack(item)) return false;
+        if (dealsOnly && getDiscountPct(item) <= 0) return false;
         if (amsOnly && !item.ams_compatible) return false;
         if (refillOnly && item.spool_type !== 'Refill') return false;
         if (euOnly && (item.shop || '').includes('US→EUR')) return false;
@@ -285,18 +392,33 @@
 
       filtered.sort((a, b) => {
         if (sort === 'price_kg_asc') return (a.price_per_kg || 999) - (b.price_per_kg || 999);
+        if (sort === 'discount_desc') return getDiscountPct(b) - getDiscountPct(a);
         if (sort === 'price_kg_desc') return (b.price_per_kg || 0) - (a.price_per_kg || 0);
         if (sort === 'price_asc') return (a.price || 999) - (b.price || 999);
         if (sort === 'brand_asc') return (a.brand || '').localeCompare(b.brand || '');
         return 0;
       });
 
+      // Stats
       document.getElementById('statCount').textContent = filtered.length.toLocaleString('de-DE');
       if (filtered.length > 0) {
-        const minKg = Math.min(...filtered.map(i => i.price_per_kg || 999));
-        document.getElementById('statMin').textContent = minKg < 999 ? `${minKg.toFixed(2)} €` : '-';
+        const pricesKg = filtered.map(i => i.price_per_kg).filter(p => typeof p === 'number');
+        const minKg = Math.min(...pricesKg);
+        const avgKg = pricesKg.reduce((s, p) => s + p, 0) / pricesKg.length;
+        document.getElementById('statMin').textContent = `${minKg.toFixed(2)} €`;
+        document.getElementById('statAvg').textContent = `${avgKg.toFixed(2)} €`;
       } else {
         document.getElementById('statMin').textContent = '-';
+        document.getElementById('statAvg').textContent = '-';
+      }
+
+      // Merklisten-Summe
+      if (showFavsOnly) {
+        const total = filtered.reduce((s, i) => s + (i.price || 0), 0);
+        const avgFav = filtered.length ? filtered.reduce((s, i) => s + (i.price_per_kg || 0), 0) / filtered.length : 0;
+        document.getElementById('favSumCount').textContent = `${filtered.length} ${filtered.length === 1 ? 'Spule' : 'Spulen'}`;
+        document.getElementById('favSumAvg').textContent = avgFav.toFixed(2);
+        document.getElementById('favSumTotal').textContent = total.toFixed(2);
       }
 
       document.getElementById('status').textContent =
@@ -316,8 +438,10 @@
         const priceColor = getPriceClass(item.price_per_kg);
         const price = typeof item.price === 'number' ? item.price.toFixed(2) : '?';
         const basePriceKg = typeof item.base_price_per_kg === 'number' ? item.base_price_per_kg.toFixed(2) : null;
+        const discountPct = getDiscountPct(item);
         const weightLabel = item.weight_g >= 1000 ? `${(item.weight_g / 1000).toFixed(item.weight_g % 1000 === 0 ? 0 : 1)} kg` : `${item.weight_g} g`;
         const safeId = id.replace(/'/g, "\\'");
+        const shareText = `${item.brand} ${item.name} (${item.color}) – ${priceKg} €/kg (${item.shop}): ${item.url}`.replace(/'/g, "\\'");
         const dotColor = detectColorDot(item.color);
         const isUs = (item.shop || '').includes('US→EUR');
         const isBulk = !!item.is_bulk_price;
@@ -335,10 +459,10 @@
                 <span>•</span>
                 <span>${item.spool_type || ''}</span>
               </div>
-              <div class="font-semibold text-sm sm:text-base text-slate-100 leading-snug truncate">${item.name || ''}</div>
+              <div class="font-semibold text-sm sm:text-base text-slate-100 leading-snug truncate">${highlightText(item.name || '', rawQuery)}</div>
               <div class="flex items-center gap-1.5 text-xs text-slate-400 truncate mt-0.5">
                 ${dotColor ? `<span class="inline-block w-2.5 h-2.5 rounded-full border border-slate-600 shrink-0" style="background:${dotColor}"></span>` : ''}
-                <span class="truncate">${item.color || ''}</span>
+                <span class="truncate">${highlightText(item.color || '', rawQuery)}</span>
               </div>
             </div>
             <div class="text-right shrink-0 flex flex-col items-end">
@@ -352,15 +476,22 @@
           <div class="mt-2.5 flex items-center justify-between gap-2">
             <div class="flex flex-wrap gap-1.5 text-[10px] font-medium">
               <span class="px-2 py-0.5 rounded-md ${isUs ? 'bg-indigo-950/80 text-indigo-300 border border-indigo-800/60' : 'bg-slate-800 text-slate-300'}">${item.shop || ''}</span>
+              ${discountPct > 0 ? `<span class="bg-rose-950/90 text-rose-300 border border-rose-700/60 px-2 py-0.5 rounded-md font-bold">-${discountPct}%</span>` : ''}
               ${isBulk ? '<span class="bg-amber-950/80 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md">Ab-Preis (Bulk)</span>' : ''}
               ${isBundle ? '<span class="bg-violet-950/80 text-violet-300 border border-violet-800/60 px-2 py-0.5 rounded-md">Bundle</span>' : ''}
               ${item.ams_compatible ? '<span class="bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 px-2 py-0.5 rounded-md">AMS</span>' : ''}
               ${item.available === false ? '<span class="bg-amber-950/70 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md">Ausverkauft</span>' : ''}
             </div>
-            <button onclick="toggleFavorite('${safeId}', event)" title="Merken"
-              class="text-base leading-none px-1.5 py-0.5 rounded-lg hover:bg-slate-800 transition ${isFav ? 'text-rose-400' : 'text-slate-500'}">
-              ${isFav ? '♥' : '♡'}
-            </button>
+            <div class="flex items-center gap-1">
+              <button onclick="copyShare('${shareText}', event)" title="Link kopieren"
+                class="text-xs leading-none px-1.5 py-1 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-slate-800 transition">
+                📋
+              </button>
+              <button onclick="toggleFavorite('${safeId}', event)" title="Merken"
+                class="text-base leading-none px-1.5 py-0.5 rounded-lg hover:bg-slate-800 transition ${isFav ? 'text-rose-400' : 'text-slate-500'}">
+                ${isFav ? '♥' : '♡'}
+              </button>
+            </div>
           </div>
         </a>
       `;
@@ -375,7 +506,7 @@
       }
     }
 
-    ['search', 'brandFilter', 'sortFilter', 'maxPriceSlider', 'singleSpoolOnly', 'amsOnly', 'refillOnly', 'euOnly', 'inStockOnly'].forEach(id => {
+    ['search', 'brandFilter', 'sortFilter', 'maxPriceSlider', 'singleSpoolOnly', 'dealsOnly', 'amsOnly', 'refillOnly', 'euOnly', 'inStockOnly'].forEach(id => {
       document.getElementById(id).addEventListener(id === 'search' || id === 'maxPriceSlider' ? 'input' : 'change', () => {
         displayLimit = 60;
         render();
@@ -391,11 +522,29 @@
       });
     });
 
+    document.querySelectorAll('.col-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedColor = btn.dataset.col;
+        displayLimit = 60;
+        updateColorChipsUI();
+        render();
+      });
+    });
+
     document.getElementById('favTabBtn').addEventListener('click', () => {
       showFavsOnly = !showFavsOnly;
       displayLimit = 60;
       updateFavUI();
       render();
+    });
+
+    document.getElementById('clearFavsBtn').addEventListener('click', () => {
+      if (confirm('Wirklich alle gespeicherten Filamente aus der Merkliste entfernen?')) {
+        favorites.clear();
+        localStorage.setItem('filament_favs', '[]');
+        updateFavUI();
+        render();
+      }
     });
 
     document.getElementById('resetBtn').addEventListener('click', () => {
@@ -404,14 +553,17 @@
       document.getElementById('sortFilter').value = 'price_kg_asc';
       document.getElementById('maxPriceSlider').value = 150;
       document.getElementById('singleSpoolOnly').checked = true;
+      document.getElementById('dealsOnly').checked = false;
       document.getElementById('amsOnly').checked = false;
       document.getElementById('refillOnly').checked = false;
       document.getElementById('euOnly').checked = false;
       document.getElementById('inStockOnly').checked = true;
       selectedMaterial = '';
+      selectedColor = '';
       showFavsOnly = false;
       displayLimit = 60;
       updateMaterialChipsUI();
+      updateColorChipsUI();
       updateFavUI();
       render();
     });
@@ -423,11 +575,7 @@
 
     const scrollTopBtn = document.getElementById('scrollTopBtn');
     window.addEventListener('scroll', () => {
-      if (window.scrollY > 400) {
-        scrollTopBtn.classList.remove('hidden');
-      } else {
-        scrollTopBtn.classList.add('hidden');
-      }
+      scrollTopBtn.classList.toggle('hidden', window.scrollY <= 400);
     });
     scrollTopBtn.addEventListener('click', () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
