@@ -520,17 +520,17 @@ def fetch_bambu_lab_playwright():
 
 
 def fetch_3djake_playwright():
-  """Nutzt die echte 3DJake-Suchleiste (#searchInput) und entfernt vorher das Länderwechsel-Modal."""
+  """Ruft die echte 3DJake-Suche (?keyword=...) über mehrere Seiten ab und entfernt das Länderwechsel-Modal."""
   results = []
   seen_urls = set()
   now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
 
   searches = [
-      ("PLA", "PLA Filament"),
-      ("PETG", "PETG Filament"),
-      ("ABS", "ABS Filament"),
-      ("ASA", "ASA Filament"),
-      ("TPU", "TPU Filament"),
+      ("PLA", "https://www.3djake.at/suche?keyword=PLA+Filament"),
+      ("PETG", "https://www.3djake.at/suche?keyword=PETG+Filament"),
+      ("ABS", "https://www.3djake.at/suche?keyword=ABS+Filament"),
+      ("ASA", "https://www.3djake.at/suche?keyword=ASA+Filament"),
+      ("TPU", "https://www.3djake.at/suche?keyword=TPU+Filament"),
   ]
 
   try:
@@ -584,7 +584,7 @@ def fetch_3djake_playwright():
       } catch (e) {}
     }
 
-    // 2. Breiter DOM-Fallback
+    // 2. Breiter DOM-Fallback mit lockererem Container-Limit (1200 Zeichen)
     const links = Array.from(document.querySelectorAll('a[href]'));
     for (const a of links) {
       const href = a.href || '';
@@ -594,10 +594,10 @@ def fetch_3djake_playwright():
       let el = a;
       let price = null;
       let containerText = '';
-      for (let i = 0; i < 5 && el; i++) {
+      for (let i = 0; i < 6 && el; i++) {
         const txt = (el.innerText || '').trim();
         const m = txt.match(/(\\d{1,3}[.,]\\d{2})\\s*€/);
-        if (m && txt.length < 450) {
+        if (m && txt.length < 1200) {
           price = parseFloat(m[1].replace(',', '.'));
           containerText = txt;
           break;
@@ -609,7 +609,7 @@ def fetch_3djake_playwright():
 
       const rawTitle = (a.getAttribute('title') || a.innerText || containerText.split('\\n')[0] || '').trim();
       const title = rawTitle.split('\\n')[0].trim();
-      if (title.length < 6 || title.includes('€')) continue;
+      if (title.length < 5 || title.includes('€')) continue;
 
       seen.add(href);
       out.push({
@@ -634,97 +634,72 @@ def fetch_3djake_playwright():
           viewport={"width": 1280, "height": 900},
       )
       page = context.new_page()
-      page.goto("https://www.3djake.at/", wait_until="domcontentloaded", timeout=45000)
-      page.wait_for_timeout(3000)
 
-      # Cookie-Banner wegklicken
-      try:
-        for btn_text in ["Alle akzeptieren", "Akzeptieren", "Zustimmen"]:
-          btn = page.get_by_role("button", name=btn_text)
-          if btn.count() > 0:
-            btn.first.click(timeout=2000)
-            page.wait_for_timeout(1000)
-            break
-      except Exception:
-        pass
+      for default_mat, base_url in searches:
+        cat_count = 0
+        for page_num in [1, 2]:
+          url = f"{base_url}&page={page_num}" if page_num > 1 else base_url
+          try:
+            page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_timeout(3500)
+            page.evaluate(js_dismiss_modals)
 
-      # Länderwechsel-Modal entfernen
-      page.evaluate(js_dismiss_modals)
+            for _ in range(5):
+              page.mouse.wheel(0, 2000)
+              page.wait_for_timeout(500)
 
-      for default_mat, query in searches:
-        try:
-          # Vor jeder Suche sicherstellen, dass kein Modal über der Seite liegt
-          page.evaluate(js_dismiss_modals)
+            data = page.evaluate(js_extract)
+            items = data["items"]
+            print(
+                f"[3DJake AT - {default_mat} S.{page_num}] €-Zeichen:"
+                f" {data['euroCount']} | Roh-Treffer: {len(items)}"
+            )
 
-          search_input = page.locator("#searchInput")
-          if search_input.count() == 0:
-            print(f"[3DJake AT - {default_mat}] #searchInput nicht gefunden.")
-            continue
+            for item in items:
+              href = item["url"]
+              if not href or href in seen_urls:
+                continue
+              name = item["name"]
+              if any(bad in name.lower() for bad in NON_FILAMENT_KEYWORDS):
+                continue
 
-          search_input.fill(query, force=True)
-          search_input.press("Enter")
-          page.wait_for_load_state("domcontentloaded", timeout=30000)
-          page.wait_for_timeout(4000)
-          page.evaluate(js_dismiss_modals)
+              price = float(item["price"])
+              if price < 5.0 or price > 150.0:
+                continue
 
-          for _ in range(5):
-            page.mouse.wheel(0, 2000)
-            page.wait_for_timeout(600)
+              weight_g = detect_weight_grams(name, "", 1000)
+              price_per_kg = round((price / weight_g) * 1000, 2)
+              if price_per_kg < 3.0 or price_per_kg > 150.0:
+                continue
 
-          data = page.evaluate(js_extract)
-          items = data["items"]
-          print(
-              f"[3DJake AT - {default_mat}] URL: {page.url} |"
-              f" Titel: {page.title()} | €-Zeichen: {data['euroCount']} |"
-              f" Roh-Treffer: {len(items)}"
-          )
+              material = detect_material(name) or default_mat
+              sub_brand = item.get("sub_brand") or detect_sub_brand(name) or ""
+              spool_type, ams_ok = detect_spool_type(name, "", False)
 
-          cat_count = 0
-          for item in items:
-            href = item["url"]
-            if not href or href in seen_urls:
-              continue
-            name = item["name"]
-            if any(bad in name.lower() for bad in NON_FILAMENT_KEYWORDS):
-              continue
+              seen_urls.add(href)
+              cat_count += 1
+              results.append({
+                  "id": f"3DJake_{abs(hash(href))}",
+                  "brand": "3DJake",
+                  "sub_brand": sub_brand,
+                  "name": name,
+                  "material": material,
+                  "color": "Siehe Shop",
+                  "price": round(price, 2),
+                  "weight_g": weight_g,
+                  "price_per_kg": price_per_kg,
+                  "spool_type": spool_type,
+                  "ams_compatible": ams_ok,
+                  "available": item.get("available", True),
+                  "is_bulk_price": False,
+                  "shop": "3DJake AT",
+                  "url": href,
+                  "updated_at": now_str,
+              })
+          except Exception as e:
+            print(f"[3DJake AT - {default_mat} S.{page_num}] Fehler: {e}")
 
-            price = float(item["price"])
-            if price < 5.0 or price > 150.0:
-              continue
-
-            weight_g = detect_weight_grams(name, "", 1000)
-            price_per_kg = round((price / weight_g) * 1000, 2)
-            if price_per_kg < 3.0 or price_per_kg > 150.0:
-              continue
-
-            material = detect_material(name) or default_mat
-            sub_brand = item.get("sub_brand") or detect_sub_brand(name) or ""
-            spool_type, ams_ok = detect_spool_type(name, "", False)
-
-            seen_urls.add(href)
-            cat_count += 1
-            results.append({
-                "id": f"3DJake_{abs(hash(href))}",
-                "brand": "3DJake",
-                "sub_brand": sub_brand,
-                "name": name,
-                "material": material,
-                "color": "Siehe Shop",
-                "price": round(price, 2),
-                "weight_g": weight_g,
-                "price_per_kg": price_per_kg,
-                "spool_type": spool_type,
-                "ams_compatible": ams_ok,
-                "available": item.get("available", True),
-                "is_bulk_price": False,
-                "shop": "3DJake AT",
-                "url": href,
-                "updated_at": now_str,
-            })
-
-          print(f"[3DJake AT - {default_mat}] -> {cat_count} übernommen.")
-        except Exception as e:
-          print(f"[3DJake AT - {default_mat}] Fehler: {e}")
+        print(f"[3DJake AT - {default_mat}] -> {cat_count} übernommen.")
 
       browser.close()
 
