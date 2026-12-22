@@ -256,7 +256,7 @@ def fetch_shopify_products(
   accessories = []
   page = 1
   max_pages = 5
-  now_str = datetime.now(AT_TZ).strftime("%Y-%m-%d %H:%M")
+  now_str = datetime.now(AT_TZ).strftime("%d-%m-%Y %H:%M")
 
   while page <= max_pages:
     url = f"{base_url.rstrip('/')}/products.json?limit=250&page={page}"
@@ -420,7 +420,7 @@ def fetch_shopify_products(
 
 def fetch_bambu_lab_playwright():
   results = []
-  now_str = datetime.now(AT_TZ).strftime("%Y-%m-%d %H:%M")
+  now_str = datetime.now(AT_TZ).strftime("%d-%m-%Y %H:%M")
   url = "https://eu.store.bambulab.com/de/collections/bambu-lab-3d-printer-filament"
 
   try:
@@ -545,7 +545,7 @@ def fetch_3djake_playwright():
   """Ruft 3DJake AT (1,75 mm, nach Preis aufsteigend, bis zu 5 Seiten pro Material) mit vollem Produktnamen & Farbe ab."""
   results = []
   seen_urls = set()
-  now_str = datetime.now(AT_TZ).strftime("%Y-%m-%d %H:%M")
+  now_str = datetime.now(AT_TZ).strftime("%d-%m-%dY %H:%M")
   max_pages = 5
 
   searches = [
