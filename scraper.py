@@ -87,6 +87,17 @@ KNOWN_SUB_BRANDS = [
     "AzureFilm", "Raise3D", "PrimaValue", "PrimaSelect"
 ]
 
+COLOR_KEYWORDS = [
+    "Schwarz", "Black", "Weiß", "Weiss", "White", "Grau", "Grey", "Gray",
+    "Silber", "Silver", "Rot", "Red", "Blau", "Blue", "Grün", "Gruen", "Green",
+    "Olive", "Oliv", "Gelb", "Yellow", "Gold", "Orange", "Pink", "Rosa",
+    "Magenta", "Lila", "Purple", "Violett", "Violet", "Braun", "Brown",
+    "Beige", "Sand", "Transparent", "Clear", "Natur", "Natural", "Cyan",
+    "Navy", "Mint", "Lime", "Bronze", "Kupfer", "Copper", "Neon", "Glitter",
+    "Galaxy", "Marble", "Marmor", "Wood", "Holz", "Sakura", "Peach", "Coral",
+    "Charcoal", "Ivory", "Lavender", "Turquoise", "Türkis", "Tuerkis"
+]
+
 
 def detect_material(title):
   """Erkennt Material nur als eigenständiges Wort (verhindert Treffer in 'PCB', 'Pack', 'Panda' usw.)."""
@@ -106,6 +117,16 @@ def detect_sub_brand(title):
     if sb.lower() in low:
       return sb
   return None
+
+
+def extract_color_from_text(name, url=""):
+  """Versucht die Farbe aus dem Produktnamen oder dem URL-Slug auszulesen."""
+  slug = url.split("?")[0].rstrip("/").split("/")[-1].replace("-", " ")
+  combined = f"{name} {slug}"
+  for col in COLOR_KEYWORDS:
+    if re.search(rf"\b{re.escape(col)}\b", combined, flags=re.IGNORECASE):
+      return col.capitalize()
+  return "Siehe Shop"
 
 
 def detect_weight_grams(title, variant_title, shopify_grams):
@@ -520,13 +541,12 @@ def fetch_bambu_lab_playwright():
 
 
 def fetch_3djake_playwright():
-  """Ruft 3DJake AT (1,75 mm, nach Preis aufsteigend, bis zu 5 Seiten pro Material) mit verbessertem Karten-Parser ab."""
+  """Ruft 3DJake AT (1,75 mm, nach Preis aufsteigend, bis zu 5 Seiten pro Material) mit vollem Produktnamen & Farbe ab."""
   results = []
   seen_urls = set()
   now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
   max_pages = 5
 
-  # Gezielte 1,75mm-Suche, sortiert nach Preis aufsteigend
   searches = [
       ("PLA", "https://www.3djake.at/suche?keyword=PLA+Filament+1.75&sort=price-asc"),
       ("PETG", "https://www.3djake.at/suche?keyword=PETG+Filament+1.75&sort=price-asc"),
@@ -586,7 +606,7 @@ def fetch_3djake_playwright():
       } catch (e) {}
     }
 
-    // 2. Direkte Produktkarten-Selektoren (alle 30-36 Karten pro Seite erwischen)
+    // 2. Direkte Produktkarten-Selektoren (alle Textzeilen vor dem €-Preis zusammensetzen!)
     const cards = Array.from(document.querySelectorAll('article, [data-product-id], .productBox, .product-box, .js-product-list-item, li[class*="product"]'));
     for (const card of cards) {
       const a = card.querySelector('a[href]');
@@ -599,7 +619,6 @@ def fetch_3djake_playwright():
       const priceMatches = [...txt.matchAll(/(\\d{1,3}[.,]\\d{2})\\s*€|€\\s*(\\d{1,3}[.,]\\d{2})/g)];
       if (priceMatches.length === 0) continue;
 
-      // Bei Streichpreisen/mehreren Preisen den kleinsten gültigen Preis nehmen (ab 5 €)
       let price = null;
       for (const m of priceMatches) {
         const val = parseFloat((m[1] || m[2]).replace(',', '.'));
@@ -609,9 +628,16 @@ def fetch_3djake_playwright():
       }
       if (!price) continue;
 
-      const titleEl = card.querySelector('h2, h3, h4, .productBox__title, .product-title, [class*="title"], [class*="name"]') || a;
-      let title = (titleEl.getAttribute('title') || titleEl.innerText || a.getAttribute('title') || '').trim();
-      title = title.split('\\n')[0].trim();
+      // Alle sinnvollen Textzeilen vor dem Preis zusammenfügen (damit nicht nur "Elegoo" übrig bleibt)
+      const beforePrice = txt.split(/\\d{1,3}[.,]\\d{2}\\s*€|€\\s*\\d{1,3}[.,]\\d{2}/)[0] || '';
+      const lines = beforePrice.split('\\n')
+        .map(l => l.trim())
+        .filter(l => l.length > 1 && !/^(neu|new|sale|top|bestseller|aktion|rabatt|ab|statt|\\d+[.,]?\\d*%?)$/i.test(l));
+
+      let title = lines.slice(0, 3).join(' · ').trim();
+      if (!title || title.length < 5) {
+        title = (a.getAttribute('title') || a.innerText || '').trim().split('\\n')[0].trim();
+      }
       if (title.length < 5 || title.includes('€')) continue;
 
       seen.add(href);
@@ -624,7 +650,7 @@ def fetch_3djake_playwright():
       });
     }
 
-    // 3. Fallback über alle Links, falls die Kartenklassen abweichen
+    // 3. Fallback über alle Links
     if (out.length < 15) {
       const links = Array.from(document.querySelectorAll('a[href]'));
       for (const a of links) {
@@ -648,8 +674,11 @@ def fetch_3djake_playwright():
 
         if (!price || price < 5 || price > 150) continue;
 
-        const rawTitle = (a.getAttribute('title') || a.innerText || containerText.split('\\n')[0] || '').trim();
-        const title = rawTitle.split('\\n')[0].trim();
+        const beforePrice = containerText.split(/\\d{1,3}[.,]\\d{2}\\s*€|€\\s*\\d{1,3}[.,]\\d{2}/)[0] || '';
+        const lines = beforePrice.split('\\n')
+          .map(l => l.trim())
+          .filter(l => l.length > 1 && !/^(neu|new|sale|top|bestseller|aktion|rabatt|ab|statt)$/i.test(l));
+        const title = (lines.slice(0, 3).join(' · ') || a.getAttribute('title') || a.innerText || '').trim();
         if (title.length < 5 || title.includes('€')) continue;
 
         seen.add(href);
@@ -702,7 +731,6 @@ def fetch_3djake_playwright():
               name = item["name"]
               low_name = name.lower()
 
-              # Sicherheitshalber 2,85mm ausschließen
               if "2,85" in low_name or "2.85" in low_name:
                 continue
               if any(bad in low_name for bad in NON_FILAMENT_KEYWORDS):
@@ -719,6 +747,7 @@ def fetch_3djake_playwright():
 
               material = detect_material(name) or default_mat
               sub_brand = item.get("sub_brand") or detect_sub_brand(name) or ""
+              color = extract_color_from_text(name, href)
               spool_type, ams_ok = detect_spool_type(name, "", False)
 
               seen_urls.add(href)
@@ -730,7 +759,7 @@ def fetch_3djake_playwright():
                   "sub_brand": sub_brand,
                   "name": name,
                   "material": material,
-                  "color": "Siehe Shop",
+                  "color": color,
                   "price": round(price, 2),
                   "weight_g": weight_g,
                   "price_per_kg": price_per_kg,
@@ -749,7 +778,6 @@ def fetch_3djake_playwright():
                 f" {len(items)} | Neu: {page_added}"
             )
 
-            # Abbrechen, wenn die Seite keine neuen Artikel mehr liefert (z. B. Weiterleitung)
             if page_added == 0 and page_num > 1:
               break
 
