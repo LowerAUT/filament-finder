@@ -286,17 +286,9 @@ def fetch_bambu_lab_playwright():
       page.goto(url, wait_until="domcontentloaded", timeout=45000)
       page.wait_for_timeout(4000)
 
-      for _ in range(8):
+      for _ in range(6):
         page.mouse.wheel(0, 2200)
-        page.wait_for_timeout(900)
-        for btn_text in ["Load More", "Show More", "Mehr anzeigen"]:
-          btn = page.locator(f"button:has-text('{btn_text}')")
-          if btn.count() > 0 and btn.first.is_visible():
-            try:
-              btn.first.click(timeout=2000)
-              page.wait_for_timeout(1500)
-            except Exception:
-              pass
+        page.wait_for_timeout(800)
 
       print(f"[Bambu Lab] Seitentitel: {page.title()}")
       cards = page.evaluate(js_script)
@@ -304,6 +296,11 @@ def fetch_bambu_lab_playwright():
           f"[Bambu Lab] Gefundene /products/-Links: {cards['totalLinks']} |"
           f" Mit Preis: {len(cards['items'])}"
       )
+      if cards["items"]:
+        print(
+            f"[Bambu Lab] DEBUG Beispiel 0:"
+            f" {repr(cards['items'][0]['text'][:140])}"
+        )
       browser.close()
 
     for card in cards["items"]:
@@ -317,7 +314,7 @@ def fetch_bambu_lab_playwright():
         continue
 
       price_match = re.search(
-          r"(\d+[.,]\d{2})\s*[€$]\vert{}[€$]\s*(\d+[.,]\d{2})", text
+          r"(\d+[.,]\d{2})\s*[€$]|[€$]\s*(\d+[.,]\d{2})", text
       )
       if not price_match:
         continue
@@ -371,7 +368,6 @@ def fetch_3djake_playwright():
   seen_urls = set()
   now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
 
-  # Direkte Marken-Seiten bei 3DJake Österreich + allgemeine Übersicht
   targets = [
       ("eSUN", "https://www.3djake.at/esun/filamente"),
       ("Polymaker", "https://www.3djake.at/polymaker/filamente"),
@@ -390,25 +386,16 @@ def fetch_3djake_playwright():
       "() => {"
       "  const items = [];"
       "  const seen = new Set();"
-      "  const links = Array.from(document.querySelectorAll('a[href]'));"
-      "  for (const a of links) {"
+      "  const boxes = Array.from(document.querySelectorAll('article, .product-item, .product-box, [data-product-id], .listing__item'));"
+      "  for (const box of boxes) {"
+      "    const a = box.querySelector('a[href]');"
+      "    if (!a) continue;"
       "    const href = a.href;"
-      "    if (!href.includes('3djake.at/') || seen.has(href)) continue;"
-      "    if (href.includes('?') || href.includes('#')) continue;"
-      "    let el = a;"
-      "    let foundText = '';"
-      "    for (let i = 0; i < 4 && el; i++) {"
-      "      const t = (el.innerText || '').trim();"
-      "      if (t.includes('€') && t.length > 15 && t.length < 300) {"
-      "        foundText = t;"
-      "        break;"
-      "      }"
-      "      el = el.parentElement;"
-      "    }"
-      "    if (foundText) {"
-      "      seen.add(href);"
-      "      items.push({ href, text: foundText });"
-      "    }"
+      "    if (seen.has(href)) continue;"
+      "    const t = (box.innerText || '').trim();"
+      "    if (!t.includes('€')) continue;"
+      "    seen.add(href);"
+      "    items.push({ href, text: t });"
       "  }"
       "  return items;"
       "}"
@@ -434,6 +421,13 @@ def fetch_3djake_playwright():
             page.wait_for_timeout(600)
 
           items = page.evaluate(js_script)
+          if default_brand == "eSUN":
+            print(f"[3DJake DEBUG] eSUN Seitentitel: {page.title()}")
+            if items:
+              print(
+                  f"[3DJake DEBUG] eSUN Karte 0:"
+                  f" {repr(items[0]['text'][:140])}"
+              )
           added = 0
           for card in items:
             if card["href"] in seen_urls:
@@ -489,7 +483,7 @@ def fetch_3djake_playwright():
             added += 1
 
           print(
-              f"[3DJake - {default_brand}] {len(items)} Karten |"
+              f"[3DJake - {default_brand}] {len(items)} Produktboxen |"
               f" {added} saubere Produkte geladen."
           )
         except Exception as inner_e:
