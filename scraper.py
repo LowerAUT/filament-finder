@@ -520,17 +520,17 @@ def fetch_bambu_lab_playwright():
 
 
 def fetch_3djake_playwright():
-  """Liest Filamente von 3djake.at aus (bevorzugt strukturiertes JSON-LD, Fallback: Produktkarten)."""
+  """Liest Filamente von 3djake.at aus (JSON-LD + robuster DOM-Fallback mit Scrollen)."""
   results = []
   seen_urls = set()
   now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
 
   categories = [
-      ("PLA", "https://www.3djake.at/filament/pla-filament"),
-      ("PETG", "https://www.3djake.at/filament/petg-filament"),
-      ("ABS", "https://www.3djake.at/filament/abs-filament"),
-      ("ASA", "https://www.3djake.at/filament/asa-filament"),
-      ("TPU", "https://www.3djake.at/filament/tpu-filament"),
+      ("PLA", "https://www.3djake.at/suche?q=pla+filament"),
+      ("PETG", "https://www.3djake.at/suche?q=petg+filament"),
+      ("ABS", "https://www.3djake.at/suche?q=abs+filament"),
+      ("ASA", "https://www.3djake.at/suche?q=asa+filament"),
+      ("TPU", "https://www.3djake.at/suche?q=tpu+filament"),
   ]
 
   try:
@@ -542,7 +542,9 @@ def fetch_3djake_playwright():
   js_extract = """
   () => {
     const out = [];
-    // 1. JSON-LD auswerten
+    const seen = new Set();
+
+    // 1. JSON-LD auswerten (falls vorhanden)
     const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
     for (const s of scripts) {
       try {
@@ -556,9 +558,11 @@ def fetch_3djake_playwright():
           const offers = item.offers || {};
           const price = parseFloat(String(offers.price || offers.lowPrice || '').replace(',', '.'));
           if (!price || isNaN(price)) continue;
+          const url = String(item.url || '').trim();
+          if (url) seen.add(url);
           out.push({
             name: String(item.name).trim(),
-            url: String(item.url || '').trim(),
+            url: url,
             price: price,
             sub_brand: item.brand && item.brand.name ? String(item.brand.name).trim() : '',
             available: !String(offers.availability || '').toLowerCase().includes('outofstock')
@@ -567,27 +571,44 @@ def fetch_3djake_playwright():
       } catch (e) {}
     }
 
-    // 2. Fallback: normale Produktkarten mit €-Preis
-    if (out.length === 0) {
-      const links = Array.from(document.querySelectorAll('a[href]'));
-      for (const a of links) {
-        const href = a.href || '';
-        if (!href.includes('3djake.at/') || href.includes('/filament/')) continue;
-        const card = a.closest('article, li, .productBox, .product-box, .product');
-        if (!card) continue;
-        const txt = (card.innerText || '').trim();
-        const m = txt.match(/(\\d+[.,]\\d{2})\\s*€/);
-        if (!m) continue;
-        const title = (a.getAttribute('title') || a.innerText || '').trim();
-        if (title.length < 5) continue;
-        out.push({
-          name: title.split('\\n')[0].trim(),
-          url: href,
-          price: parseFloat(m[1].replace(',', '.')),
-          sub_brand: '',
-          available: !txt.toLowerCase().includes('ausverkauft')
-        });
+    // 2. Breiter DOM-Fallback: alle Links, deren nahes Elternelement einen €-Preis enthält
+    const links = Array.from(document.querySelectorAll('a[href]'));
+    for (const a of links) {
+      const href = a.href || '';
+      if (!href.includes('3djake.at/') || seen.has(href)) continue;
+      if (href.includes('/suche') || href.includes('/konto') || href.includes('/warenkorb') || href.includes('/info/')) continue;
+
+      let el = a.parentElement;
+      let price = null;
+      let containerText = '';
+      for (let i = 0; i < 4 && el; i++) {
+        const txt = (el.innerText || '').trim();
+        const matches = txt.match(/(\\d{1,3}[.,]\\d{2})\\s*€/g);
+        if (matches && matches.length >= 1 && matches.length <= 3) {
+          const m = txt.match(/(\\d{1,3}[.,]\\d{2})\\s*€/);
+          if (m) {
+            price = parseFloat(m[1].replace(',', '.'));
+            containerText = txt;
+            break;
+          }
+        }
+        el = el.parentElement;
       }
+
+      if (!price || price < 5 || price > 150) continue;
+
+      const rawTitle = (a.getAttribute('title') || a.innerText || containerText.split('\\n')[0] || '').trim();
+      const title = rawTitle.split('\\n')[0].trim();
+      if (title.length < 6 || title.includes('€')) continue;
+
+      seen.add(href);
+      out.push({
+        name: title,
+        url: href,
+        price: price,
+        sub_brand: '',
+        available: !containerText.toLowerCase().includes('ausverkauft')
+      });
     }
     return out;
   }
@@ -604,61 +625,68 @@ def fetch_3djake_playwright():
       )
       page = context.new_page()
 
-      for default_mat, url in categories:
-        try:
-          page.goto(url, wait_until="domcontentloaded", timeout=45000)
-          page.wait_for_timeout(4500)
-          title = page.title()
-          items = page.evaluate(js_extract)
-          print(f"[3DJake AT - {default_mat}] Seitentitel: {title} | Roh-Treffer: {len(items)}")
+      for default_mat, base_url in categories:
+        cat_count = 0
+        for page_num in [1, 2]:
+          url = f"{base_url}&page={page_num}" if page_num > 1 else base_url
+          try:
+            page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_timeout(4000)
 
-          for item in items:
-            href = item["url"]
-            if href in seen_urls:
-              continue
-            name = item["name"]
-            if any(bad in name.lower() for bad in NON_FILAMENT_KEYWORDS):
-              continue
+            for _ in range(5):
+              page.mouse.wheel(0, 2000)
+              page.wait_for_timeout(600)
 
-            price = float(item["price"])
-            if price < 5.0 or price > 150.0:
-              continue
+            items = page.evaluate(js_extract)
+            for item in items:
+              href = item["url"]
+              if not href or href in seen_urls:
+                continue
+              name = item["name"]
+              if any(bad in name.lower() for bad in NON_FILAMENT_KEYWORDS):
+                continue
 
-            weight_g = detect_weight_grams(name, "", 1000)
-            price_per_kg = round((price / weight_g) * 1000, 2)
-            if price_per_kg < 3.0 or price_per_kg > 150.0:
-              continue
+              price = float(item["price"])
+              if price < 5.0 or price > 150.0:
+                continue
 
-            material = detect_material(name) or default_mat
-            sub_brand = item.get("sub_brand") or detect_sub_brand(name) or ""
-            spool_type, ams_ok = detect_spool_type(name, "", False)
+              weight_g = detect_weight_grams(name, "", 1000)
+              price_per_kg = round((price / weight_g) * 1000, 2)
+              if price_per_kg < 3.0 or price_per_kg > 150.0:
+                continue
 
-            seen_urls.add(href)
-            entry = {
-                "id": f"3DJake_{abs(hash(href or name))}",
-                "brand": "3DJake",
-                "sub_brand": sub_brand,
-                "name": name,
-                "material": material,
-                "color": "Siehe Shop",
-                "price": round(price, 2),
-                "weight_g": weight_g,
-                "price_per_kg": price_per_kg,
-                "spool_type": spool_type,
-                "ams_compatible": ams_ok,
-                "available": item.get("available", True),
-                "is_bulk_price": False,
-                "shop": "3DJake AT",
-                "url": href,
-                "updated_at": now_str,
-            }
-            results.append(entry)
-        except Exception as e:
-          print(f"[3DJake AT - {default_mat}] Fehler: {e}")
+              material = detect_material(name) or default_mat
+              sub_brand = item.get("sub_brand") or detect_sub_brand(name) or ""
+              spool_type, ams_ok = detect_spool_type(name, "", False)
+
+              seen_urls.add(href)
+              cat_count += 1
+              results.append({
+                  "id": f"3DJake_{abs(hash(href))}",
+                  "brand": "3DJake",
+                  "sub_brand": sub_brand,
+                  "name": name,
+                  "material": material,
+                  "color": "Siehe Shop",
+                  "price": round(price, 2),
+                  "weight_g": weight_g,
+                  "price_per_kg": price_per_kg,
+                  "spool_type": spool_type,
+                  "ams_compatible": ams_ok,
+                  "available": item.get("available", True),
+                  "is_bulk_price": False,
+                  "shop": "3DJake AT",
+                  "url": href,
+                  "updated_at": now_str,
+              })
+          except Exception as e:
+            print(f"[3DJake AT - {default_mat} S.{page_num}] Fehler: {e}")
+
+        print(f"[3DJake AT - {default_mat}] {cat_count} saubere Treffer geladen.")
 
       browser.close()
 
-    print(f"[3DJake AT] {len(results)} saubere Filamente geladen.")
+    print(f"[3DJake AT] Gesamt: {len(results)} saubere Filamente geladen.")
   except Exception as e:
     print(f"[3DJake AT] Allgemeiner Fehler: {e}")
 
