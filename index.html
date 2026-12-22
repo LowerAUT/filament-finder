@@ -47,20 +47,30 @@
     let allData = [];
 
     async function loadData() {
+      const status = document.getElementById('status');
       try {
-        const res = await fetch('filaments.json');
+        // Verhindert, dass der Browser eine alte/defekte Datei aus dem Cache lädt
+        const res = await fetch('filaments.json?t=' + Date.now());
+        if (!res.ok) {
+          throw new Error(`HTTP-Fehler ${res.status} beim Laden von filaments.json`);
+        }
         allData = await res.json();
+        if (!Array.isArray(allData)) {
+          throw new Error('filaments.json ist keine gültige Liste (Array).');
+        }
         populateBrandFilter();
         render();
       } catch (e) {
-        document.getElementById('status').textContent = 'Fehler beim Laden der filaments.json';
+        status.textContent = 'Fehler: ' + e.message;
+        status.classList.add('text-red-400');
       }
     }
 
     function populateBrandFilter() {
       const brandSelect = document.getElementById('brandFilter');
-      // Extract unique brand names and sort alphabetically
-      const brands = [...new Set(allData.map(item => item.brand))].sort();
+      // Alte Optionen außer "Alle Marken" leeren
+      brandSelect.innerHTML = '<option value="">Alle Marken</option>';
+      const brands = [...new Set(allData.map(item => item.brand).filter(Boolean))].sort();
       brands.forEach(brand => {
         const opt = document.createElement('option');
         opt.value = brand;
@@ -74,3 +84,55 @@
       const brand = document.getElementById('brandFilter').value;
       const mat = document.getElementById('materialFilter').value;
       const amsOnly = document.getElementById('amsOnly').checked;
+
+      const filtered = allData.filter(item => {
+        if (brand && item.brand !== brand) return false;
+        if (mat && item.material !== mat) return false;
+        if (amsOnly && !item.ams_compatible) return false;
+        if (q && !`${item.brand || ''} ${item.name || ''} ${item.color || ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById('status').textContent =
+        `${filtered.length} von ${allData.length} Angeboten angezeigt`;
+
+      const list = document.getElementById('list');
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="text-center text-slate-400 py-8">Keine Filamente für diese Filter gefunden.</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.slice(0, 100).map(item => {
+        const priceKg = typeof item.price_per_kg === 'number' ? item.price_per_kg.toFixed(2) : '?';
+        const price = typeof item.price === 'number' ? item.price.toFixed(2) : '?';
+        return `
+        <a href="${item.url || '#'}" target="_blank"
+           class="block bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-xl p-4 transition">
+          <div class="flex justify-between items-start gap-2">
+            <div>
+              <div class="text-xs text-slate-400">${item.brand || ''} • ${item.material || ''} • ${item.spool_type || ''}</div>
+              <div class="font-semibold text-base">${item.name || ''}</div>
+              <div class="text-sm text-slate-300">${item.color || ''}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-lg font-bold text-emerald-400">${priceKg} €/kg</div>
+              <div class="text-xs text-slate-400">${price} € (${item.weight_g || '?'}g)</div>
+            </div>
+          </div>
+          <div class="mt-2 flex gap-2 text-xs">
+            <span class="bg-slate-800 px-2 py-0.5 rounded">${item.shop || ''}</span>
+            ${item.ams_compatible ? '<span class="bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded">AMS</span>' : ''}
+          </div>
+        </a>
+      `;
+      }).join('');
+    }
+
+    document.getElementById('search').addEventListener('input', render);
+    document.getElementById('brandFilter').addEventListener('change', render);
+    document.getElementById('materialFilter').addEventListener('change', render);
+    document.getElementById('amsOnly').addEventListener('change', render);
+    loadData();
+  </script>
+</body>
+</html>
