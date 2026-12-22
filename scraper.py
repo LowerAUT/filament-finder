@@ -520,17 +520,19 @@ def fetch_bambu_lab_playwright():
 
 
 def fetch_3djake_playwright():
-  """Ruft die echte 3DJake-Suche (?keyword=...) über mehrere Seiten ab und entfernt das Länderwechsel-Modal."""
+  """Ruft 3DJake AT (1,75 mm, nach Preis aufsteigend, bis zu 5 Seiten pro Material) mit verbessertem Karten-Parser ab."""
   results = []
   seen_urls = set()
   now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+  max_pages = 5
 
+  # Gezielte 1,75mm-Suche, sortiert nach Preis aufsteigend
   searches = [
-      ("PLA", "https://www.3djake.at/suche?keyword=PLA+Filament"),
-      ("PETG", "https://www.3djake.at/suche?keyword=PETG+Filament"),
-      ("ABS", "https://www.3djake.at/suche?keyword=ABS+Filament"),
-      ("ASA", "https://www.3djake.at/suche?keyword=ASA+Filament"),
-      ("TPU", "https://www.3djake.at/suche?keyword=TPU+Filament"),
+      ("PLA", "https://www.3djake.at/suche?keyword=PLA+Filament+1.75&sort=price-asc"),
+      ("PETG", "https://www.3djake.at/suche?keyword=PETG+Filament+1.75&sort=price-asc"),
+      ("ABS", "https://www.3djake.at/suche?keyword=ABS+Filament+1.75&sort=price-asc"),
+      ("ASA", "https://www.3djake.at/suche?keyword=ASA+Filament+1.75&sort=price-asc"),
+      ("TPU", "https://www.3djake.at/suche?keyword=TPU+Filament+1.75&sort=price-asc"),
   ]
 
   try:
@@ -584,31 +586,32 @@ def fetch_3djake_playwright():
       } catch (e) {}
     }
 
-    // 2. Breiter DOM-Fallback mit lockererem Container-Limit (1200 Zeichen)
-    const links = Array.from(document.querySelectorAll('a[href]'));
-    for (const a of links) {
+    // 2. Direkte Produktkarten-Selektoren (alle 30-36 Karten pro Seite erwischen)
+    const cards = Array.from(document.querySelectorAll('article, [data-product-id], .productBox, .product-box, .js-product-list-item, li[class*="product"]'));
+    for (const card of cards) {
+      const a = card.querySelector('a[href]');
+      if (!a) continue;
       const href = a.href || '';
       if (!href.includes('3djake.at/') || seen.has(href)) continue;
-      if (href.includes('/suche') || href.includes('/search') || href.includes('/konto') || href.includes('/warenkorb') || href.includes('/info/') || href.endsWith('/')) continue;
+      if (href.includes('/suche') || href.includes('/search') || href.includes('/konto') || href.includes('/warenkorb') || href.includes('/info/')) continue;
 
-      let el = a;
+      const txt = (card.innerText || '').trim();
+      const priceMatches = [...txt.matchAll(/(\\d{1,3}[.,]\\d{2})\\s*€|€\\s*(\\d{1,3}[.,]\\d{2})/g)];
+      if (priceMatches.length === 0) continue;
+
+      // Bei Streichpreisen/mehreren Preisen den kleinsten gültigen Preis nehmen (ab 5 €)
       let price = null;
-      let containerText = '';
-      for (let i = 0; i < 6 && el; i++) {
-        const txt = (el.innerText || '').trim();
-        const m = txt.match(/(\\d{1,3}[.,]\\d{2})\\s*€/);
-        if (m && txt.length < 1200) {
-          price = parseFloat(m[1].replace(',', '.'));
-          containerText = txt;
-          break;
+      for (const m of priceMatches) {
+        const val = parseFloat((m[1] || m[2]).replace(',', '.'));
+        if (val >= 5 && val <= 150) {
+          if (price === null || val < price) price = val;
         }
-        el = el.parentElement;
       }
+      if (!price) continue;
 
-      if (!price || price < 5 || price > 150) continue;
-
-      const rawTitle = (a.getAttribute('title') || a.innerText || containerText.split('\\n')[0] || '').trim();
-      const title = rawTitle.split('\\n')[0].trim();
+      const titleEl = card.querySelector('h2, h3, h4, .productBox__title, .product-title, [class*="title"], [class*="name"]') || a;
+      let title = (titleEl.getAttribute('title') || titleEl.innerText || a.getAttribute('title') || '').trim();
+      title = title.split('\\n')[0].trim();
       if (title.length < 5 || title.includes('€')) continue;
 
       seen.add(href);
@@ -617,10 +620,50 @@ def fetch_3djake_playwright():
         url: href,
         price: price,
         sub_brand: '',
-        available: !containerText.toLowerCase().includes('ausverkauft')
+        available: !txt.toLowerCase().includes('ausverkauft')
       });
     }
-    return { euroCount, totalLinks: links.length, items: out };
+
+    // 3. Fallback über alle Links, falls die Kartenklassen abweichen
+    if (out.length < 15) {
+      const links = Array.from(document.querySelectorAll('a[href]'));
+      for (const a of links) {
+        const href = a.href || '';
+        if (!href.includes('3djake.at/') || seen.has(href)) continue;
+        if (href.includes('/suche') || href.includes('/search') || href.includes('/konto') || href.includes('/warenkorb') || href.includes('/info/') || href.endsWith('/')) continue;
+
+        let el = a;
+        let price = null;
+        let containerText = '';
+        for (let i = 0; i < 6 && el; i++) {
+          const txt = (el.innerText || '').trim();
+          const m = txt.match(/(\\d{1,3}[.,]\\d{2})\\s*€|€\\s*(\\d{1,3}[.,]\\d{2})/);
+          if (m && txt.length < 1200) {
+            price = parseFloat((m[1] || m[2]).replace(',', '.'));
+            containerText = txt;
+            break;
+          }
+          el = el.parentElement;
+        }
+
+        if (!price || price < 5 || price > 150) continue;
+
+        const rawTitle = (a.getAttribute('title') || a.innerText || containerText.split('\\n')[0] || '').trim();
+        const title = rawTitle.split('\\n')[0].trim();
+        if (title.length < 5 || title.includes('€')) continue;
+
+        seen.add(href);
+        out.push({
+          name: title,
+          url: href,
+          price: price,
+          sub_brand: '',
+          available: !containerText.toLowerCase().includes('ausverkauft')
+        });
+      }
+    }
+
+    return { euroCount, cardCount: cards.length, items: out };
   }
   """
 
@@ -637,30 +680,32 @@ def fetch_3djake_playwright():
 
       for default_mat, base_url in searches:
         cat_count = 0
-        for page_num in [1, 2]:
+        for page_num in range(1, max_pages + 1):
           url = f"{base_url}&page={page_num}" if page_num > 1 else base_url
           try:
             page.goto(url, wait_until="domcontentloaded", timeout=45000)
-            page.wait_for_timeout(3500)
+            page.wait_for_timeout(3000)
             page.evaluate(js_dismiss_modals)
 
             for _ in range(5):
               page.mouse.wheel(0, 2000)
-              page.wait_for_timeout(500)
+              page.wait_for_timeout(450)
 
             data = page.evaluate(js_extract)
             items = data["items"]
-            print(
-                f"[3DJake AT - {default_mat} S.{page_num}] €-Zeichen:"
-                f" {data['euroCount']} | Roh-Treffer: {len(items)}"
-            )
+            page_added = 0
 
             for item in items:
               href = item["url"]
               if not href or href in seen_urls:
                 continue
               name = item["name"]
-              if any(bad in name.lower() for bad in NON_FILAMENT_KEYWORDS):
+              low_name = name.lower()
+
+              # Sicherheitshalber 2,85mm ausschließen
+              if "2,85" in low_name or "2.85" in low_name:
+                continue
+              if any(bad in low_name for bad in NON_FILAMENT_KEYWORDS):
                 continue
 
               price = float(item["price"])
@@ -678,6 +723,7 @@ def fetch_3djake_playwright():
 
               seen_urls.add(href)
               cat_count += 1
+              page_added += 1
               results.append({
                   "id": f"3DJake_{abs(hash(href))}",
                   "brand": "3DJake",
@@ -696,6 +742,17 @@ def fetch_3djake_playwright():
                   "url": href,
                   "updated_at": now_str,
               })
+
+            print(
+                f"[3DJake AT - {default_mat} S.{page_num}] €:"
+                f" {data['euroCount']} | Karten: {data['cardCount']} | Roh:"
+                f" {len(items)} | Neu: {page_added}"
+            )
+
+            # Abbrechen, wenn die Seite keine neuen Artikel mehr liefert (z. B. Weiterleitung)
+            if page_added == 0 and page_num > 1:
+              break
+
           except Exception as e:
             print(f"[3DJake AT - {default_mat} S.{page_num}] Fehler: {e}")
 
