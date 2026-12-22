@@ -263,4 +263,104 @@ def fetch_bambu_lab_playwright():
                 page.wait_for_timeout(900)
                 for btn_text in ["Load More", "Show More", "Mehr anzeigen"]:
                     btn = page.locator(f"button:has-text('{btn_text}')")
-                    if
+                    if btn.count() > 0 and btn.first.is_visible():
+                        try:
+                            btn.first.click(timeout=2000)
+                            page.wait_for_timeout(1500)
+                        except Exception:
+                            pass
+
+            print(f"[Bambu Lab] Seitentitel: {page.title()}")
+            print(f"[Bambu Lab] Aktuelle URL: {page.url}")
+
+            cards = page.evaluate(js_script)
+            print(
+                f"[Bambu Lab] Gefundene /products/-Links: {cards['totalLinks']} |"
+                f" Mit Preis: {len(cards['items'])}"
+            )
+            browser.close()
+
+        for card in cards["items"]:
+            text = card["text"]
+            title = clean_bambu_title(text)
+            if not title:
+                continue
+
+            material = detect_material(title) or detect_material(text)
+            if not material:
+                continue
+
+            price_match = re.search(
+                r"(\d+[.,]\d{2})\s*[€$]|[€$]\s*(\d+[.,]\d{2})", text
+            )
+            if not price_match:
+                continue
+            price_str = (price_match.group(1) or price_match.group(2)).replace(
+                ",", "."
+            )
+            price = float(price_str)
+            if price < 5.0 or price > 150.0:
+                continue
+
+            is_usd = "$" in text and "€" not in text
+            if is_usd:
+                price = round(price * USD_TO_EUR, 2)
+                shop_label = "Bambu Lab (US→EUR)"
+            else:
+                shop_label = "Bambu Lab EU"
+
+            weight_g = detect_weight_grams(title, text, 1000)
+            price_per_kg = round((price / weight_g) * 1000, 2)
+            if price_per_kg < 3.0 or price_per_kg > 150.0:
+                continue
+
+            spool_type, ams_ok = detect_spool_type(title, text, True)
+
+            results.append({
+                "id": f"BambuLab_{abs(hash(card['href']))}",
+                "brand": "Bambu Lab",
+                "name": title,
+                "material": material,
+                "color": "Siehe Shop",
+                "price": round(price, 2),
+                "weight_g": weight_g,
+                "price_per_kg": price_per_kg,
+                "spool_type": spool_type,
+                "ams_compatible": ams_ok,
+                "available": True,
+                "shop": shop_label,
+                "url": card["href"],
+                "updated_at": now_str,
+            })
+
+        print(f"[Bambu Lab] {len(results)} saubere Produkte geladen.")
+    except Exception as e:
+        print(f"[Bambu Lab] Fehler: {e}")
+
+    return results
+
+
+if __name__ == "__main__":
+    all_filaments = []
+
+    for store in SHOPIFY_STORES:
+        all_filaments.extend(
+            fetch_shopify_products(
+                store["shop_name"],
+                store["base_url"],
+                store["brand_label"],
+                store["default_ams"],
+            )
+        )
+
+    all_filaments.extend(fetch_bambu_lab_playwright())
+
+    all_filaments.sort(key=lambda x: x["price_per_kg"])
+
+    with open("filaments.json", "w", encoding="utf-8") as f:
+        json.dump(all_filaments, f, ensure_ascii=False)
+
+    print(
+        f"Fertig! {len(all_filaments)} Einträge insgesamt in filaments.json"
+        " gespeichert."
+    )
