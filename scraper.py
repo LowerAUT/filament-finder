@@ -520,17 +520,17 @@ def fetch_bambu_lab_playwright():
 
 
 def fetch_3djake_playwright():
-  """Liest Filamente von 3djake.at aus (mit Cookie-Klick & Debug-Ausgabe)."""
+  """Nutzt die echte 3DJake-Suchleiste im Browser, um PLA, PETG, ABS, ASA und TPU auszulesen."""
   results = []
   seen_urls = set()
   now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
 
-  categories = [
-      ("PLA", "https://www.3djake.at/suche?q=pla+filament"),
-      ("PETG", "https://www.3djake.at/suche?q=petg+filament"),
-      ("ABS", "https://www.3djake.at/suche?q=abs+filament"),
-      ("ASA", "https://www.3djake.at/suche?q=asa+filament"),
-      ("TPU", "https://www.3djake.at/suche?q=tpu+filament"),
+  searches = [
+      ("PLA", "PLA Filament"),
+      ("PETG", "PETG Filament"),
+      ("ABS", "ABS Filament"),
+      ("ASA", "ASA Filament"),
+      ("TPU", "TPU Filament"),
   ]
 
   try:
@@ -573,12 +573,12 @@ def fetch_3djake_playwright():
       } catch (e) {}
     }
 
-    // 2. Breiter DOM-Fallback: alle Links, in deren Nähe ein €-Preis steht
+    // 2. Breiter DOM-Fallback
     const links = Array.from(document.querySelectorAll('a[href]'));
     for (const a of links) {
       const href = a.href || '';
       if (!href.includes('3djake.at/') || seen.has(href)) continue;
-      if (href.includes('/suche') || href.includes('/konto') || href.includes('/warenkorb') || href.includes('/info/') || href.endsWith('/')) continue;
+      if (href.includes('/suche') || href.includes('/search') || href.includes('/konto') || href.includes('/warenkorb') || href.includes('/info/') || href.endsWith('/')) continue;
 
       let el = a;
       let price = null;
@@ -623,32 +623,43 @@ def fetch_3djake_playwright():
           viewport={"width": 1280, "height": 900},
       )
       page = context.new_page()
+      page.goto("https://www.3djake.at/", wait_until="domcontentloaded", timeout=45000)
+      page.wait_for_timeout(3000)
 
-      for default_mat, url in categories:
+      # Cookie-Banner wegklicken
+      try:
+        for btn_text in ["Alle akzeptieren", "Akzeptieren", "Zustimmen"]:
+          btn = page.get_by_role("button", name=btn_text)
+          if btn.count() > 0:
+            btn.first.click(timeout=2000)
+            page.wait_for_timeout(1500)
+            break
+      except Exception:
+        pass
+
+      for default_mat, query in searches:
         try:
-          page.goto(url, wait_until="domcontentloaded", timeout=45000)
+          # Suchfeld finden, Begriff eingeben & Enter drücken
+          search_input = page.locator('input[type="search"], input[name*="search"], input[name*="q"], input[placeholder*="Such"]').first
+          if search_input.count() == 0:
+            print(f"[3DJake AT - {default_mat}] Suchfeld nicht gefunden.")
+            continue
+
+          search_input.click(timeout=5000)
+          search_input.fill(query)
+          search_input.press("Enter")
+          page.wait_for_load_state("domcontentloaded", timeout=30000)
           page.wait_for_timeout(4000)
 
-          # Cookie-Banner wegklicken, falls vorhanden
-          try:
-            for btn_text in ["Alle akzeptieren", "Akzeptieren", "Zustimmen"]:
-              btn = page.get_by_role("button", name=btn_text)
-              if btn.count() > 0:
-                btn.first.click(timeout=2000)
-                page.wait_for_timeout(1500)
-                break
-          except Exception:
-            pass
-
-          for _ in range(4):
-            page.mouse.wheel(0, 1800)
-            page.wait_for_timeout(500)
+          for _ in range(5):
+            page.mouse.wheel(0, 2000)
+            page.wait_for_timeout(600)
 
           data = page.evaluate(js_extract)
           items = data["items"]
           print(
-              f"[3DJake AT - {default_mat}] Titel: {page.title()} |"
-              f" €-Zeichen: {data['euroCount']} | Links: {data['totalLinks']} |"
+              f"[3DJake AT - {default_mat}] URL: {page.url} |"
+              f" Titel: {page.title()} | €-Zeichen: {data['euroCount']} |"
               f" Roh-Treffer: {len(items)}"
           )
 
