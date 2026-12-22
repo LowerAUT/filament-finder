@@ -520,7 +520,7 @@ def fetch_bambu_lab_playwright():
 
 
 def fetch_3djake_playwright():
-  """Nutzt die echte 3DJake-Suchleiste im Browser, um PLA, PETG, ABS, ASA und TPU auszulesen."""
+  """Nutzt die echte 3DJake-Suchleiste (#searchInput) und entfernt vorher das Länderwechsel-Modal."""
   results = []
   seen_urls = set()
   now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -538,6 +538,17 @@ def fetch_3djake_playwright():
   except ImportError:
     print("[3DJake AT] Playwright nicht installiert – übersprungen.")
     return results
+
+  js_dismiss_modals = """
+  () => {
+    const selectors = ['#gbChangeCountryModal', '.js-modalWrap', '.modal-backdrop', '.modal--loaded'];
+    for (const sel of selectors) {
+      document.querySelectorAll(sel).forEach(el => el.remove());
+    }
+    document.body.classList.remove('modal-open', 'no-scroll');
+    document.body.style.overflow = 'auto';
+  }
+  """
 
   js_extract = """
   () => {
@@ -632,24 +643,29 @@ def fetch_3djake_playwright():
           btn = page.get_by_role("button", name=btn_text)
           if btn.count() > 0:
             btn.first.click(timeout=2000)
-            page.wait_for_timeout(1500)
+            page.wait_for_timeout(1000)
             break
       except Exception:
         pass
 
+      # Länderwechsel-Modal entfernen
+      page.evaluate(js_dismiss_modals)
+
       for default_mat, query in searches:
         try:
-          # Suchfeld finden, Begriff eingeben & Enter drücken
-          search_input = page.locator('input[type="search"], input[name*="search"], input[name*="q"], input[placeholder*="Such"]').first
+          # Vor jeder Suche sicherstellen, dass kein Modal über der Seite liegt
+          page.evaluate(js_dismiss_modals)
+
+          search_input = page.locator("#searchInput")
           if search_input.count() == 0:
-            print(f"[3DJake AT - {default_mat}] Suchfeld nicht gefunden.")
+            print(f"[3DJake AT - {default_mat}] #searchInput nicht gefunden.")
             continue
 
-          search_input.click(timeout=5000)
-          search_input.fill(query)
+          search_input.fill(query, force=True)
           search_input.press("Enter")
           page.wait_for_load_state("domcontentloaded", timeout=30000)
           page.wait_for_timeout(4000)
+          page.evaluate(js_dismiss_modals)
 
           for _ in range(5):
             page.mouse.wheel(0, 2000)
