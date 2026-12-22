@@ -1,4 +1,5 @@
 from datetime import datetime
+from zoneinfo import ZoneInfo
 AT_TZ = ZoneInfo("Europe/Vienna")
 import json
 import os
