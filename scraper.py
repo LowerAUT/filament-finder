@@ -205,22 +205,24 @@ def fetch_bambu_lab_playwright():
       browser = p.chromium.launch(headless=True)
       context = browser.new_context(
           user_agent=HEADERS["User-Agent"],
-          locale="de-AT",
+          locale="de-DE",
+          timezone_id="Europe/Vienna",
           viewport={"width": 1280, "height": 900},
       )
       page = context.new_page()
       page.goto(url, wait_until="domcontentloaded", timeout=45000)
       page.wait_for_timeout(4000)
 
-      # Einmal nach unten scrollen, damit alle Produktkarten nachgeladen werden
       for _ in range(5):
         page.mouse.wheel(0, 2000)
-        page.wait_for_timeout(1200)
+        page.wait_for_timeout(1000)
 
       page_title = page.title()
+      current_url = page.url
       print(f"[Bambu Lab EU (Playwright)] Seitentitel: {page_title}")
+      print(f"[Bambu Lab EU (Playwright)] Aktuelle URL: {current_url}")
 
-      # Alle Produkt-Links einsammeln, die einen Preis enthalten
+      # Produkt-Links einsammeln, die € ODER $ enthalten
       cards = page.evaluate("""() => {
                 const links = Array.from(document.querySelectorAll('a[href*="/products/"]'));
                 const seen = new Set();
@@ -229,7 +231,7 @@ def fetch_bambu_lab_playwright():
                     const href = a.href;
                     if (seen.has(href)) continue;
                     const text = (a.innerText || '').trim();
-                    if (!text || !text.includes('€')) continue;
+                    if (!text || (!text.includes('€') && !text.includes('$'))) continue;
                     seen.add(href);
                     items.push({ href, text });
                 }
@@ -237,6 +239,12 @@ def fetch_bambu_lab_playwright():
             }""")
 
       print(f"[Bambu Lab EU (Playwright)] Gefundene Preis-Links: {len(cards)}")
+      if cards:
+        print(
+            f"[Bambu Lab EU (Playwright)] Beispiel-Text:"
+            f" {repr(cards[0]['text'][:120])}"
+        )
+
       browser.close()
 
     for card in cards:
@@ -250,7 +258,10 @@ def fetch_bambu_lab_playwright():
       if not material:
         continue
 
-      price_match = re.search(r"(\d+[.,]\d{2})\s*€|€\s*(\d+[.,]\d{2})", text)
+      # Preis in € oder $ extrahieren
+      price_match = re.search(
+          r"(\d+[.,]\d{2})\s*[€$]|[€$]\s*(\d+[.,]\d{2})", text
+      )
       if not price_match:
         continue
       price_str = (price_match.group(1) or price_match.group(2)).replace(
@@ -259,6 +270,12 @@ def fetch_bambu_lab_playwright():
       price = float(price_str)
       if price < 5.0 or price > 150.0:
         continue
+
+      shop_label = (
+          "Bambu Lab US ($)"
+          if ("$" in text and "€" not in text)
+          else "Bambu Lab EU"
+      )
 
       weight_g = detect_weight_grams(title, text, 1000)
       price_per_kg = round((price / weight_g) * 1000, 2)
@@ -279,7 +296,7 @@ def fetch_bambu_lab_playwright():
           "spool_type": spool_type,
           "ams_compatible": ams_ok,
           "available": True,
-          "shop": "Bambu Lab EU",
+          "shop": shop_label,
           "url": card["href"],
           "updated_at": now_str,
       })
