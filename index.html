@@ -18,26 +18,41 @@
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen pb-20 selection:bg-emerald-500/30">
   <!-- Sticky Header -->
-  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 px-4 py-3">
-    <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
-      <div>
-        <h1 class="text-xl font-extrabold tracking-tight text-emerald-400 flex items-center gap-2">
-          <span>🧵 Filament Radar</span>
-          <span class="text-[10px] font-semibold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">P1S</span>
-        </h1>
-        <p class="text-[11px] text-slate-400" id="updatedInfo">Lade Daten...</p>
+  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 px-4 pt-3 pb-2">
+    <div class="max-w-3xl mx-auto space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight text-emerald-400 flex items-center gap-2">
+            <span>🧵 Filament Radar</span>
+            <span class="text-[10px] font-semibold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">P1S</span>
+          </h1>
+          <p class="text-[11px] text-slate-400" id="updatedInfo">Lade Daten...</p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="calcOpenBtn" title="Druckkosten-Rechner" class="text-xs font-medium px-2.5 py-1.5 rounded-full border border-slate-700 bg-slate-900 hover:border-emerald-500/60 transition">
+            🧮
+          </button>
+          <button id="historyToggleBtn" title="Preistrend anzeigen" class="text-xs font-medium px-2.5 py-1.5 rounded-full border border-slate-700 bg-slate-900 hover:border-emerald-500/60 transition">
+            📈 Trend
+          </button>
+          <button id="favTabBtn" class="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border border-slate-700 bg-slate-900 hover:border-rose-500/60 transition">
+            <span id="favTabIcon">♡</span>
+            <span class="hidden sm:inline">Merkliste</span>
+            <span id="favCount" class="bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded-full text-[10px]">0</span>
+          </button>
+        </div>
       </div>
-      <div class="flex items-center gap-1.5">
-        <button id="calcOpenBtn" title="Druckkosten-Rechner" class="text-xs font-medium px-2.5 py-1.5 rounded-full border border-slate-700 bg-slate-900 hover:border-emerald-500/60 transition">
-          🧮
+
+      <!-- Kategorie-Umschalter: Filamente | Build Plates | Nozzles -->
+      <div class="grid grid-cols-3 gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800 text-xs font-semibold">
+        <button data-tab="filaments" class="main-tab py-1.5 rounded-lg transition bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+          🧵 Filamente
         </button>
-        <button id="historyToggleBtn" title="Preistrend anzeigen" class="text-xs font-medium px-2.5 py-1.5 rounded-full border border-slate-700 bg-slate-900 hover:border-emerald-500/60 transition">
-          📈 Trend
+        <button data-tab="plate" class="main-tab py-1.5 rounded-lg transition text-slate-400 hover:text-slate-200 border border-transparent">
+          🧱 Plates
         </button>
-        <button id="favTabBtn" class="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border border-slate-700 bg-slate-900 hover:border-rose-500/60 transition">
-          <span id="favTabIcon">♡</span>
-          <span class="hidden sm:inline">Merkliste</span>
-          <span id="favCount" class="bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded-full text-[10px]">0</span>
+        <button data-tab="nozzle" class="main-tab py-1.5 rounded-lg transition text-slate-400 hover:text-slate-200 border border-transparent">
+          🔥 Nozzles
         </button>
       </div>
     </div>
@@ -97,9 +112,8 @@
       </div>
     </div>
 
-    <!-- Filter Panel -->
-    <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-3 mb-4 space-y-3">
-      <!-- Gespeicherte Filter-Presets -->
+    <!-- Filter Panel (Filamente) -->
+    <div id="filamentFilters" class="bg-slate-900/70 border border-slate-800 rounded-2xl p-3 mb-4 space-y-3">
       <div id="presetsBar" class="hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
 
       <div class="flex gap-2">
@@ -194,6 +208,18 @@
       </div>
     </div>
 
+    <!-- Filter Panel (Build Plates & Nozzles) -->
+    <div id="accFilters" class="hidden bg-slate-900/70 border border-slate-800 rounded-2xl p-3 mb-4 space-y-2.5">
+      <div class="flex gap-2">
+        <input id="accSearch" type="text" placeholder="Suche nach CryoGrip, PEI, 0.4 mm, Hardened..."
+          class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-emerald-400 transition">
+        <label class="flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs cursor-pointer select-none shrink-0">
+          <input id="accInStockOnly" type="checkbox" checked class="accent-emerald-400">
+          <span>Auf Lager</span>
+        </label>
+      </div>
+    </div>
+
     <!-- Results Info -->
     <div class="flex justify-between items-center text-xs text-slate-400 mb-2.5 px-1">
       <span id="status">Lade Daten...</span>
@@ -279,7 +305,8 @@
 
   <script>
     let allData = [];
-    let currentFiltered = [];
+    let accessoriesData = [];
+    let currentTab = 'filaments'; // 'filaments' | 'plate' | 'nozzle'
     let favorites = new Set(JSON.parse(localStorage.getItem('filament_favs') || '[]'));
     let savedPresets = JSON.parse(localStorage.getItem('filament_presets') || '[]');
     let showFavsOnly = false;
@@ -296,7 +323,8 @@
       'Eryone': 50,
       'Bambu Lab (US→EUR)': 49,
       'Polymaker (US→EUR)': 50,
-      'eSUN (US→EUR)': 50
+      'eSUN (US→EUR)': 50,
+      'BIQU (US→EUR)': 50
     };
 
     const COLOR_MAP = {
@@ -317,6 +345,26 @@
       blue: 'Blau', green: 'Grün', yellow: 'Gelb', orange: 'Orange',
       pink: 'Pink', purple: 'Lila'
     };
+
+    function updateMainTabsUI() {
+      document.querySelectorAll('.main-tab').forEach(btn => {
+        const active = btn.dataset.tab === currentTab;
+        btn.className = active
+          ? 'main-tab py-1.5 rounded-lg transition bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+          : 'main-tab py-1.5 rounded-lg transition text-slate-400 hover:text-slate-200 border border-transparent';
+      });
+      const isFil = currentTab === 'filaments';
+      document.getElementById('filamentFilters').classList.toggle('hidden', !isFil);
+      document.getElementById('accFilters').classList.toggle('hidden', isFil);
+      document.getElementById('favTabBtn').classList.toggle('hidden', !isFil);
+      document.getElementById('historyToggleBtn').classList.toggle('hidden', !isFil);
+      if (!isFil) {
+        document.getElementById('historyPanel').classList.add('hidden');
+        document.getElementById('favSummaryBar').classList.add('hidden');
+      } else {
+        updateFavUI();
+      }
+    }
 
     // --- Speicherbare Filter-Presets ---
     function renderPresets() {
@@ -447,6 +495,9 @@
       if (typeof item.base_price_per_kg === 'number' && typeof item.price_per_kg === 'number' && item.base_price_per_kg > item.price_per_kg) {
         return Math.round((1 - item.price_per_kg / item.base_price_per_kg) * 100);
       }
+      if (typeof item.base_price === 'number' && typeof item.price === 'number' && item.base_price > item.price) {
+        return Math.round((1 - item.price / item.base_price) * 100);
+      }
       return 0;
     }
 
@@ -519,6 +570,7 @@
     function findAlternatives(material, colorKey, event) {
       event.preventDefault();
       event.stopPropagation();
+      currentTab = 'filaments';
       showFavsOnly = false;
       selectedMaterial = material || '';
       selectedColor = colorKey || '';
@@ -526,9 +578,9 @@
       document.getElementById('search').value = '';
       document.getElementById('sortFilter').value = 'price_kg_asc';
       displayLimit = 60;
+      updateMainTabsUI();
       updateMaterialChipsUI();
       updateColorChipsUI();
-      updateFavUI();
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       const colLabel = COLOR_LABELS[colorKey] ? ` · ${COLOR_LABELS[colorKey]}` : '';
@@ -637,6 +689,12 @@
         renderPresets();
         updateFavUI();
         render();
+
+        // Accessories parallel / im Hintergrund laden
+        fetch('accessories.json?t=' + Date.now())
+          .then(r => r.ok ? r.json() : [])
+          .then(data => { if (Array.isArray(data)) accessoriesData = data; })
+          .catch(() => {});
       } catch (e) {
         status.textContent = 'Fehler: ' + e.message;
         status.classList.add('text-red-400');
@@ -680,7 +738,7 @@
       const btn = document.getElementById('favTabBtn');
       const icon = document.getElementById('favTabIcon');
       const sumBar = document.getElementById('favSummaryBar');
-      if (showFavsOnly) {
+      if (showFavsOnly && currentTab === 'filaments') {
         btn.classList.add('border-rose-500', 'bg-rose-950/50', 'text-rose-200');
         icon.textContent = '♥';
         sumBar.classList.remove('hidden');
@@ -784,7 +842,91 @@
       `;
     }
 
+    function renderAccessories() {
+      const rawQuery = document.getElementById('accSearch').value.trim();
+      const q = rawQuery.toLowerCase();
+      const inStockOnly = document.getElementById('accInStockOnly').checked;
+
+      let filtered = accessoriesData.filter(item => {
+        if (item.category !== currentTab) return false;
+        if (inStockOnly && item.available === false) return false;
+        if (q && !`${item.brand || ''} ${item.name || ''} ${item.variant || ''} ${item.subtype || ''} ${item.shop || ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const brands = new Set(filtered.map(i => i.brand).filter(Boolean));
+      document.getElementById('statCount').textContent = filtered.length.toLocaleString('de-DE');
+      document.getElementById('statBrands').textContent = brands.size;
+      if (filtered.length > 0) {
+        const prices = filtered.map(i => i.price).filter(p => typeof p === 'number');
+        const minP = Math.min(...prices);
+        const avgP = prices.reduce((s, p) => s + p, 0) / prices.length;
+        document.getElementById('statMin').textContent = `${minP.toFixed(2)} €`;
+        document.getElementById('statAvg').textContent = `${avgP.toFixed(2)} €`;
+      } else {
+        document.getElementById('statMin').textContent = '-';
+        document.getElementById('statAvg').textContent = '-';
+      }
+
+      const list = document.getElementById('list');
+      document.getElementById('loadMoreBtn').classList.add('hidden');
+      const label = currentTab === 'plate' ? 'Build Plates (P1S)' : 'Nozzles / Hotends (P1S)';
+      document.getElementById('status').textContent = `${filtered.length} passende ${label}`;
+
+      if (!filtered.length) {
+        list.innerHTML = `<div class="text-center text-slate-400 py-10 bg-slate-900/40 border border-dashed border-slate-800 rounded-2xl">Aktuell keine passenden ${label} gefunden.<br><span class="text-[11px] text-slate-500">Falls du die scraper.py gerade erst aktualisiert hast, starte einmal den GitHub-Workflow.</span></div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.slice(0, 120).map(item => {
+        const price = typeof item.price === 'number' ? item.price.toFixed(2) : '?';
+        const basePrice = typeof item.base_price === 'number' ? item.base_price.toFixed(2) : null;
+        const discountPct = getDiscountPct(item);
+        const isUs = (item.shop || '').includes('US→EUR');
+        const shareText = `${item.brand} ${item.name} (${item.variant}) – ${price} € (${item.shop}): ${item.url}`.replace(/'/g, "\\'");
+
+        return `
+          <a href="${item.url || '#'}" target="_blank"
+             class="block bg-slate-900/90 border border-slate-800 hover:border-emerald-500/60 active:scale-[0.99] rounded-2xl p-3.5 transition">
+            <div class="flex justify-between items-start gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 mb-0.5">
+                  <span class="text-slate-200 font-semibold">${item.brand || ''}</span>
+                  <span>•</span>
+                  <span class="text-emerald-300/90">${item.subtype || ''}</span>
+                </div>
+                <div class="font-semibold text-sm sm:text-base text-slate-100 leading-snug">${highlightText(item.name || '', rawQuery)}</div>
+                <div class="text-xs text-slate-400 truncate mt-0.5">${highlightText(item.variant || '', rawQuery)}</div>
+              </div>
+              <div class="text-right shrink-0 flex flex-col items-end">
+                <div class="flex items-baseline gap-1.5">
+                  ${basePrice ? `<span class="text-xs text-slate-500 line-through">${basePrice} €</span>` : ''}
+                  <span class="text-lg font-extrabold text-emerald-400 leading-none">${price} €</span>
+                </div>
+              </div>
+            </div>
+            <div class="mt-2.5 flex items-center justify-between gap-2">
+              <div class="flex flex-wrap gap-1.5 text-[10px] font-medium">
+                <span class="px-2 py-0.5 rounded-md ${isUs ? 'bg-indigo-950/80 text-indigo-300 border border-indigo-800/60' : 'bg-slate-800 text-slate-300'}">${item.shop || ''}</span>
+                ${discountPct > 0 ? `<span class="bg-rose-950/90 text-rose-300 border border-rose-700/60 px-2 py-0.5 rounded-md font-bold">-${discountPct}%</span>` : ''}
+                ${item.available === false ? '<span class="bg-amber-950/70 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md">Ausverkauft</span>' : ''}
+              </div>
+              <button onclick="copyShare('${shareText}', event)" title="Link kopieren"
+                class="text-xs leading-none px-1.5 py-1 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-slate-800 transition">
+                📋
+              </button>
+            </div>
+          </a>
+        `;
+      }).join('');
+    }
+
     function render() {
+      if (currentTab !== 'filaments') {
+        renderAccessories();
+        return;
+      }
+
       const rawQuery = document.getElementById('search').value.trim();
       const q = rawQuery.toLowerCase();
       const brand = document.getElementById('brandFilter').value;
@@ -829,6 +971,7 @@
       currentFiltered = filtered;
 
       document.getElementById('statCount').textContent = filtered.length.toLocaleString('de-DE');
+      document.getElementById('statBrands').textContent = new Set(allData.map(i => i.brand).filter(Boolean)).size;
       if (filtered.length > 0) {
         const pricesKg = filtered.map(i => i.price_per_kg).filter(p => typeof p === 'number');
         const minKg = Math.min(...pricesKg);
@@ -915,12 +1058,24 @@
     }
 
     // Event Listeners
+    document.querySelectorAll('.main-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentTab = btn.dataset.tab;
+        displayLimit = 60;
+        updateMainTabsUI();
+        render();
+      });
+    });
+
     ['search', 'brandFilter', 'sortFilter', 'maxPriceSlider', 'singleSpoolOnly', 'dealsOnly', 'amsOnly', 'refillOnly', 'euOnly', 'inStockOnly'].forEach(id => {
       document.getElementById(id).addEventListener(id === 'search' || id === 'maxPriceSlider' ? 'input' : 'change', () => {
         displayLimit = 60;
         render();
       });
     });
+
+    document.getElementById('accSearch').addEventListener('input', render);
+    document.getElementById('accInStockOnly').addEventListener('change', render);
 
     ['calcGrams', 'calcPriceKg', 'calcHours', 'calcWatts', 'calcKwhPrice'].forEach(id => {
       document.getElementById(id).addEventListener('input', updateCalc);
