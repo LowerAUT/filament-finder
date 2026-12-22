@@ -507,4 +507,25 @@ def fetch_3djake_playwright():
 if __name__ == "__main__":
   all_filaments = []
 
-  for store in SHO
+  for store in SHOPIFY_STORES:
+    all_filaments.extend(
+        fetch_shopify_products(
+            store["shop_name"],
+            store["base_url"],
+            store["brand_label"],
+            store["default_ams"],
+        )
+    )
+
+  all_filaments.extend(fetch_bambu_lab_playwright())
+  all_filaments.extend(fetch_3djake_playwright())
+
+  all_filaments.sort(key=lambda x: x["price_per_kg"])
+
+  with open("filaments.json", "w", encoding="utf-8") as f:
+    json.dump(all_filaments, f, ensure_ascii=False)
+
+  print(
+      f"Fertig! {len(all_filaments)} Einträge insgesamt in filaments.json"
+      " gespeichert."
+  )
