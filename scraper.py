@@ -45,6 +45,8 @@ HEADERS = {
     "Accept-Language": "de-AT,de;q=0.9,en;q=0.8",
 }
 
+USD_TO_EUR = 0.92
+
 
 def detect_material(title):
   upper = title.upper()
@@ -92,6 +94,28 @@ def detect_spool_type(title, variant_title, default_ams):
   if "cardboard" in text or "paper" in text or "pappe" in text:
     return "Pappspule", False
   return "Spule", default_ams
+
+
+def clean_bambu_title(raw_text):
+  # Alles vor dem ersten Preiszeichen ($ oder €) nehmen
+  cleaned = re.split(r"[€$]", raw_text)[0]
+  # Bekannte UI-Texte entfernen
+  for junk in [
+      "Add to Cart",
+      "In den Warenkorb",
+      "Bulk Sale",
+      "after bulk sale",
+      "Sold out",
+      "Ausverkauft",
+      "New",
+      "Neu",
+      "Hot",
+      "Sale",
+  ]:
+    cleaned = re.sub(re.escape(junk), "", cleaned, flags=re.IGNORECASE)
+  # Mehrfache Leerzeichen/Zeilenumbrüche bereinigen
+  cleaned = " ".join(cleaned.split()).strip(" -–|:")
+  return cleaned
 
 
 def fetch_shopify_products(shop_name, base_url, brand_label, default_ams=True):
@@ -195,8 +219,7 @@ def fetch_bambu_lab_playwright():
     from playwright.sync_api import sync_playwright
   except ImportError:
     print(
-        "[Bambu Lab EU (Playwright)] Playwright nicht installiert –"
-        " übersprungen."
+        "[Bambu Lab] Playwright nicht installiert – übersprungen."
     )
     return results
 
@@ -213,14 +236,22 @@ def fetch_bambu_lab_playwright():
       page.goto(url, wait_until="domcontentloaded", timeout=45000)
       page.wait_for_timeout(4000)
 
-      for _ in range(5):
-        page.mouse.wheel(0, 2000)
-        page.wait_for_timeout(1000)
+      # Scrollen + ggf. "Load more" Buttons klicken
+      for _ in range(8):
+        page.mouse.wheel(0, 2200)
+        page.wait_for_timeout(900)
+        for btn_text in ["Load More", "Show More", "Mehr anzeigen"]:
+          btn = page.locator(f"button:has-text('{btn_text}')")
+          if btn.count() > 0 and btn.first.is_visible():
+            try:
+              btn.first.click(timeout=2000)
+              page.wait_for_timeout(1500)
+            except Exception:
+              pass
 
       print(f"[Bambu Lab] Seitentitel: {page.title()}")
       print(f"[Bambu Lab] Aktuelle URL: {page.url}")
 
-      # Produktkarten über den umschließenden Container des Links auslesen
       cards = page.evaluate("""() => {
                 const links = Array.from(document.querySelectorAll('a[href*="/products/"]'));
                 const seen = new Set();
@@ -230,118 +261,7 @@ def fetch_bambu_lab_playwright():
                     if (seen.has(href)) continue;
                     seen.add(href);
 
-                    // Bis zu 4 Ebenen nach oben gehen, bis € oder $ im Container steht
                     let el = a;
                     let foundText = '';
                     for (let i = 0; i < 4 && el; i++) {
                         const t = (el.innerText || '').trim();
-                        if (t.includes('€') || t.includes('$')) {
-                            foundText = t;
-                            break;
-                        }
-                        el = el.parentElement;
-                    }
-                    if (foundText) {
-                        items.push({ href, text: foundText });
-                    }
-                }
-                return { totalLinks: seen.size, items };
-            }""")
-
-      total_links = cards["totalLinks"]
-      items = cards["items"]
-      print(
-          f"[Bambu Lab] Gefundene /products/-Links: {total_links} |"
-          f" Mit Preis: {len(items)}"
-      )
-      if items:
-        print(
-            f"[Bambu Lab] Beispiel-Karte: {repr(items[0]['text'][:150])}"
-        )
-
-      browser.close()
-
-    for card in items:
-      text = card["text"]
-      lines = [line.strip() for line in text.splitlines() if line.strip()]
-      if not lines:
-        continue
-
-      # Erste Zeile nehmen, die ein Material enthält, sonst erste Zeile
-      title = next(
-          (line for line in lines if detect_material(line)), lines[0]
-      )
-      material = detect_material(title) or detect_material(text)
-      if not material:
-        continue
-
-      price_match = re.search(
-          r"(\d+[.,]\d{2})\s*[€$]|[€$]\s*(\d+[.,]\d{2})", text
-      )
-      if not price_match:
-        continue
-      price_str = (price_match.group(1) or price_match.group(2)).replace(
-          ",", "."
-      )
-      price = float(price_str)
-      if price < 5.0 or price > 150.0:
-        continue
-
-      is_usd = "$" in text and "€" not in text
-      shop_label = "Bambu Lab US ($)" if is_usd else "Bambu Lab EU"
-
-      weight_g = detect_weight_grams(title, text, 1000)
-      price_per_kg = round((price / weight_g) * 1000, 2)
-      if price_per_kg < 3.0 or price_per_kg > 150.0:
-        continue
-
-      spool_type, ams_ok = detect_spool_type(title, text, True)
-
-      results.append({
-          "id": f"BambuLab_{abs(hash(card['href']))}",
-          "brand": "Bambu Lab",
-          "name": title,
-          "material": material,
-          "color": "Siehe Shop",
-          "price": round(price, 2),
-          "weight_g": weight_g,
-          "price_per_kg": price_per_kg,
-          "spool_type": spool_type,
-          "ams_compatible": ams_ok,
-          "available": True,
-          "shop": shop_label,
-          "url": card["href"],
-          "updated_at": now_str,
-      })
-
-    print(f"[Bambu Lab] {len(results)} Produkte geladen.")
-  except Exception as e:
-    print(f"[Bambu Lab] Fehler: {e}")
-
-  return results
-
-
-if __name__ == "__main__":
-  all_filaments = []
-
-  for store in SHOPIFY_STORES:
-    all_filaments.extend(
-        fetch_shopify_products(
-            store["shop_name"],
-            store["base_url"],
-            store["brand_label"],
-            store["default_ams"],
-        )
-    )
-
-  all_filaments.extend(fetch_bambu_lab_playwright())
-
-  all_filaments.sort(key=lambda x: x["price_per_kg"])
-
-  with open("filaments.json", "w", encoding="utf-8") as f:
-    json.dump(all_filaments, f, ensure_ascii=False)
-
-  print(
-      f"Fertig! {len(all_filaments)} Einträge insgesamt in filaments.json"
-      " gespeichert."
-  )
