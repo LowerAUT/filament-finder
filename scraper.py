@@ -2,8 +2,6 @@ import json
 import urllib.request
 from datetime import date
 
-# Add any Shopify-based EU/DACH store here.
-# One line per store - no duplicate scraper code needed!
 SHOPIFY_STORES = [
     {
         "shop_name": "Bambu Lab EU",
@@ -12,10 +10,16 @@ SHOPIFY_STORES = [
         "default_ams": True,
     },
     {
+        "shop_name": "eSUN EU",
+        "base_url": "https://esun3dstoreeu.com",
+        "brand_label": "eSUN",
+        "default_ams": False,
+    },
+    {
         "shop_name": "Elegoo EU",
         "base_url": "https://eu.elegoo.com",
         "brand_label": "Elegoo",
-        "default_ams": False,  # Many Elegoo spools are cardboard
+        "default_ams": False,
     },
     {
         "shop_name": "Sunlu",
@@ -36,17 +40,21 @@ SHOPIFY_STORES = [
         "default_ams": False,
     },
     {
-        "shop_name": "Creality EU",
-        "base_url": "https://store.creality.com/eu",
-        "brand_label": "Creality",
-        "default_ams": False,
-    },
-    {
         "shop_name": "Eryone",
         "base_url": "https://eryone3d.com",
         "brand_label": "Eryone",
         "default_ams": False,
     },
+]
+
+# Hier kannst du WooCommerce-Shops eintragen (z. B. Filamentor, falls /wp-json/wc/store/v1/products erreichbar ist)
+WOOCOMMERCE_STORES = [
+    # {
+    #     "shop_name": "Filamentor",
+    #     "base_url": "https://filamentor.eu",
+    #     "brand_label": "Filamentor",
+    #     "default_ams": True,
+    # },
 ]
 
 MATERIALS = ["PLA", "PETG", "ABS", "ASA", "TPU", "PA", "PC"]
@@ -63,7 +71,7 @@ def detect_material(title):
 def fetch_shopify_products(shop_name, base_url, brand_label, default_ams=True):
   results = []
   page = 1
-  max_pages = 5  # Safety limit (up to 1,250 products per store)
+  max_pages = 5
 
   while page <= max_pages:
     url = f"{base_url.rstrip('/')}/products.json?limit=250&page={page}"
@@ -73,12 +81,12 @@ def fetch_shopify_products(shop_name, base_url, brand_label, default_ams=True):
       with urllib.request.urlopen(req, timeout=15) as response:
         data = json.loads(response.read().decode("utf-8"))
     except Exception as e:
-      print(f"[{shop_name}] Stopped on page {page}: {e}")
+      print(f"[{shop_name}] Gestoppt auf Seite {page}: {e}")
       break
 
     products = data.get("products", [])
     if not products:
-      break  # No more pages left
+      break
 
     for product in products:
       title = product.get("title", "")
@@ -122,10 +130,75 @@ def fetch_shopify_products(shop_name, base_url, brand_label, default_ams=True):
         })
 
     if len(products) < 250:
-      break  # Last page reached
+      break
     page += 1
 
-  print(f"[{shop_name}] Collected {len(results)} filament variants.")
+  print(f"[{shop_name}] {len(results)} Filament-Varianten geladen.")
+  return results
+
+
+def fetch_woocommerce_products(
+    shop_name, base_url, brand_label, default_ams=True
+):
+  results = []
+  page = 1
+  max_pages = 5
+
+  while page <= max_pages:
+    url = f"{base_url.rstrip('/')}/wp-json/wc/store/v1/products?per_page=100&page={page}"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+
+    try:
+      with urllib.request.urlopen(req, timeout=15) as response:
+        products = json.loads(response.read().decode("utf-8"))
+    except Exception as e:
+      print(f"[{shop_name} (WC)] Gestoppt auf Seite {page}: {e}")
+      break
+
+    if not products or not isinstance(products, list):
+      break
+
+    for product in products:
+      title = product.get("name", "")
+      material = detect_material(title)
+      if not material:
+        continue
+
+      prices = product.get("prices", {})
+      raw_price = prices.get("price")
+      if not raw_price:
+        continue
+
+      # WooCommerce Store API liefert Preise oft in Cent (z. B. 1999 statt 19.99)
+      minor_unit = int(prices.get("currency_minor_unit", 2))
+      price = float(raw_price) / (10**minor_unit)
+      if price <= 0:
+        continue
+
+      weight_g = 1000
+      price_per_kg = round((price / weight_g) * 1000, 2)
+      is_refill = "refill" in title.lower()
+
+      results.append({
+          "brand": brand_label,
+          "name": title,
+          "material": material,
+          "color": "Standard",
+          "price": price,
+          "weight_g": weight_g,
+          "price_per_kg": price_per_kg,
+          "spool_type": "Refill" if is_refill else "Spool",
+          "ams_compatible": default_ams,
+          "shop": shop_name,
+          "url": product.get("permalink", base_url),
+          "updated_at": str(date.today()),
+      })
+
+    if len(products) < 100:
+      break
+    page += 1
+
+  print(f"[{shop_name} (WC)] {len(results)} Filament-Varianten geladen.")
   return results
 
 
@@ -142,12 +215,22 @@ if __name__ == "__main__":
         )
     )
 
-  # Sort cheapest per kg first
+  for store in WOOCOMMERCE_STORES:
+    all_filaments.extend(
+        fetch_woocommerce_products(
+            store["shop_name"],
+            store["base_url"],
+            store["brand_label"],
+            store["default_ams"],
+        )
+    )
+
   all_filaments.sort(key=lambda x: x["price_per_kg"])
 
   with open("filaments.json", "w", encoding="utf-8") as f:
     json.dump(all_filaments, f, ensure_ascii=False, indent=2)
 
   print(
-      f"Done! Saved {len(all_filaments)} total entries to filaments.json."
+      f"Fertig! {len(all_filaments)} Einträge insgesamt in filaments.json"
+      " gespeichert."
   )
