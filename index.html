@@ -222,6 +222,37 @@
     let displayLimit = 60;
     let historyChartInstance = null;
 
+    // Richtwerte für Gratis-Versand-Grenzen (in €, beliebig anpassbar)
+    const FREE_SHIPPING_LIMITS = {
+      'Filamentor': 49,
+      'Elegoo EU': 50,
+      'Anycubic EU': 50,
+      'Sunlu Store': 50,
+      'Eryone': 50,
+      'Bambu Lab (US→EUR)': 49,
+      'Polymaker (US→EUR)': 50,
+      'eSUN (US→EUR)': 50
+    };
+
+    const COLOR_MAP = {
+      black: ['black', 'schwarz', 'charcoal', 'obsidian'],
+      white: ['white', 'weiß', 'weiss', 'ivory'],
+      grey: ['grey', 'gray', 'grau', 'silver', 'silber', 'ash'],
+      red: ['red', 'rot', 'crimson', 'ruby', 'scarlet'],
+      blue: ['blue', 'blau', 'cyan', 'navy', 'cobalt', 'azure'],
+      green: ['green', 'grün', 'olive', 'mint', 'lime', 'emerald', 'sage'],
+      yellow: ['yellow', 'gelb', 'lemon', 'gold'],
+      orange: ['orange', 'amber', 'peach'],
+      pink: ['pink', 'rosa', 'magenta', 'sakura', 'rose'],
+      purple: ['purple', 'violet', 'lila', 'lavender']
+    };
+
+    const COLOR_LABELS = {
+      black: 'Schwarz', white: 'Weiß', grey: 'Grau', red: 'Rot',
+      blue: 'Blau', green: 'Grün', yellow: 'Gelb', orange: 'Orange',
+      pink: 'Pink', purple: 'Lila'
+    };
+
     function getDiscountPct(item) {
       if (typeof item.base_price_per_kg === 'number' && typeof item.price_per_kg === 'number' && item.base_price_per_kg > item.price_per_kg) {
         return Math.round((1 - item.price_per_kg / item.base_price_per_kg) * 100);
@@ -236,22 +267,18 @@
       return /\b(\d+\s*pack|\d+\s*rolls?|\d+\s*spools?|\d+\s*spulen|\d+\s*x\s*\d+|bundle|bulk|multi|value\s*pack|combo|kit|set)\b/.test(text);
     }
 
+    function detectColorKey(item) {
+      const c = `${item.color || ''} ${item.name || ''}`.toLowerCase();
+      for (const [key, words] of Object.entries(COLOR_MAP)) {
+        if (words.some(w => c.includes(w))) return key;
+      }
+      return '';
+    }
+
     function matchesColorChip(item, colKey) {
       if (!colKey) return true;
       const c = `${item.color || ''} ${item.name || ''}`.toLowerCase();
-      const map = {
-        black: ['black', 'schwarz', 'charcoal', 'obsidian'],
-        white: ['white', 'weiß', 'weiss', 'ivory'],
-        grey: ['grey', 'gray', 'grau', 'silver', 'silber', 'ash'],
-        red: ['red', 'rot', 'crimson', 'ruby', 'scarlet'],
-        blue: ['blue', 'blau', 'cyan', 'navy', 'cobalt', 'azure'],
-        green: ['green', 'grün', 'olive', 'mint', 'lime', 'emerald', 'sage'],
-        yellow: ['yellow', 'gelb', 'lemon', 'gold'],
-        orange: ['orange', 'amber', 'peach'],
-        pink: ['pink', 'rosa', 'magenta', 'sakura', 'rose'],
-        purple: ['purple', 'violet', 'lila', 'lavender']
-      };
-      return (map[colKey] || []).some(w => c.includes(w));
+      return (COLOR_MAP[colKey] || []).some(w => c.includes(w));
     }
 
     function detectColorDot(colorName) {
@@ -290,13 +317,33 @@
       const t = document.getElementById('toast');
       t.textContent = msg;
       t.classList.remove('hidden');
-      setTimeout(() => t.classList.add('hidden'), 1800);
+      setTimeout(() => t.classList.add('hidden'), 2000);
     }
 
     function copyShare(text, event) {
       event.preventDefault();
       event.stopPropagation();
       navigator.clipboard?.writeText(text).then(() => showToast('Link kopiert!'));
+    }
+
+    // Setzt Material + Farbgruppe für direkten Preisvergleich über alle Marken
+    function findAlternatives(material, colorKey, event) {
+      event.preventDefault();
+      event.stopPropagation();
+      showFavsOnly = false;
+      selectedMaterial = material || '';
+      selectedColor = colorKey || '';
+      document.getElementById('brandFilter').value = '';
+      document.getElementById('search').value = '';
+      document.getElementById('sortFilter').value = 'price_kg_asc';
+      displayLimit = 60;
+      updateMaterialChipsUI();
+      updateColorChipsUI();
+      updateFavUI();
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const colLabel = COLOR_LABELS[colorKey] ? ` · ${COLOR_LABELS[colorKey]}` : '';
+      showToast(`Alternativen: ${material || 'Alle'}${colLabel}`);
     }
 
     function getFavoriteItems() {
@@ -343,7 +390,7 @@
         if (!Array.isArray(history) || history.length === 0) throw new Error('Noch keine Verlaufsdaten');
 
         info.textContent = `${history.length} ${history.length === 1 ? 'Tag' : 'Tage'} erfasst`;
-        const labels = history.map(h => h.date.slice(5)); // MM-DD
+        const labels = history.map(h => h.date.slice(5));
         const series = [
           { key: 'PLA', color: '#34d399' },
           { key: 'PETG', color: '#38bdf8' },
@@ -470,6 +517,77 @@
       });
     }
 
+    function buildCardHtml(item, rawQuery) {
+      const id = item.id || `${item.brand}_${item.name}_${item.color}`;
+      const isFav = favorites.has(id);
+      const priceKg = typeof item.price_per_kg === 'number' ? item.price_per_kg.toFixed(2) : '?';
+      const priceColor = getPriceClass(item.price_per_kg);
+      const price = typeof item.price === 'number' ? item.price.toFixed(2) : '?';
+      const basePriceKg = typeof item.base_price_per_kg === 'number' ? item.base_price_per_kg.toFixed(2) : null;
+      const discountPct = getDiscountPct(item);
+      const weightLabel = item.weight_g >= 1000 ? `${(item.weight_g / 1000).toFixed(item.weight_g % 1000 === 0 ? 0 : 1)} kg` : `${item.weight_g} g`;
+      const safeId = id.replace(/'/g, "\\'");
+      const shareText = `${item.brand} ${item.name} (${item.color}) – ${priceKg} €/kg (${item.shop}): ${item.url}`.replace(/'/g, "\\'");
+      const dotColor = detectColorDot(item.color);
+      const colKey = detectColorKey(item);
+      const isUs = (item.shop || '').includes('US→EUR');
+      const isBulk = !!item.is_bulk_price;
+      const isBundle = !isBulk && isMultiPack(item);
+
+      return `
+        <a href="${item.url || '#'}" target="_blank"
+           class="block bg-slate-900/90 border border-slate-800 hover:border-emerald-500/60 active:scale-[0.99] rounded-2xl p-3.5 transition">
+          <div class="flex justify-between items-start gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 mb-0.5">
+                <span class="text-slate-200 font-semibold">${item.brand || ''}</span>
+                <span>•</span>
+                <span class="text-emerald-300/90">${item.material || ''}</span>
+                <span>•</span>
+                <span>${item.spool_type || ''}</span>
+              </div>
+              <div class="font-semibold text-sm sm:text-base text-slate-100 leading-snug truncate">${highlightText(item.name || '', rawQuery)}</div>
+              <div class="flex items-center gap-1.5 text-xs text-slate-400 truncate mt-0.5">
+                ${dotColor ? `<span class="inline-block w-2.5 h-2.5 rounded-full border border-slate-600 shrink-0" style="background:${dotColor}"></span>` : ''}
+                <span class="truncate">${highlightText(item.color || '', rawQuery)}</span>
+              </div>
+            </div>
+            <div class="text-right shrink-0 flex flex-col items-end">
+              <div class="flex items-baseline gap-1.5">
+                ${basePriceKg ? `<span class="text-xs text-slate-500 line-through">${basePriceKg} €</span>` : ''}
+                <span class="text-lg font-extrabold ${priceColor} leading-none">${priceKg} <span class="text-xs font-semibold opacity-80">€/kg</span></span>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-1">${price} € · ${weightLabel}</div>
+            </div>
+          </div>
+          <div class="mt-2.5 flex items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1.5 text-[10px] font-medium">
+              <span class="px-2 py-0.5 rounded-md ${isUs ? 'bg-indigo-950/80 text-indigo-300 border border-indigo-800/60' : 'bg-slate-800 text-slate-300'}">${item.shop || ''}</span>
+              ${discountPct > 0 ? `<span class="bg-rose-950/90 text-rose-300 border border-rose-700/60 px-2 py-0.5 rounded-md font-bold">-${discountPct}%</span>` : ''}
+              ${isBulk ? '<span class="bg-amber-950/80 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md">Ab-Preis (Bulk)</span>' : ''}
+              ${isBundle ? '<span class="bg-violet-950/80 text-violet-300 border border-violet-800/60 px-2 py-0.5 rounded-md">Bundle</span>' : ''}
+              ${item.ams_compatible ? '<span class="bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 px-2 py-0.5 rounded-md">AMS</span>' : ''}
+              ${item.available === false ? '<span class="bg-amber-950/70 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md">Ausverkauft</span>' : ''}
+            </div>
+            <div class="flex items-center gap-1">
+              <button onclick="findAlternatives('${item.material || ''}', '${colKey}', event)" title="Günstigere Alternativen (${item.material || ''}${COLOR_LABELS[colKey] ? ' · ' + COLOR_LABELS[colKey] : ''})"
+                class="text-xs font-bold leading-none px-1.5 py-1 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-slate-800 transition">
+                ≈
+              </button>
+              <button onclick="copyShare('${shareText}', event)" title="Link kopieren"
+                class="text-xs leading-none px-1.5 py-1 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-slate-800 transition">
+                📋
+              </button>
+              <button onclick="toggleFavorite('${safeId}', event)" title="Merken"
+                class="text-base leading-none px-1.5 py-0.5 rounded-lg hover:bg-slate-800 transition ${isFav ? 'text-rose-400' : 'text-slate-500'}">
+                ${isFav ? '♥' : '♡'}
+              </button>
+            </div>
+          </div>
+        </a>
+      `;
+    }
+
     function render() {
       const rawQuery = document.getElementById('search').value.trim();
       const q = rawQuery.toLowerCase();
@@ -534,83 +652,65 @@
         document.getElementById('favSumTotal').textContent = total.toFixed(2);
       }
 
-      document.getElementById('status').textContent =
-        `${Math.min(displayLimit, filtered.length)} von ${filtered.length} passenden Angeboten`;
-
       const list = document.getElementById('list');
+      const loadMoreBtn = document.getElementById('loadMoreBtn');
+
       if (filtered.length === 0) {
+        document.getElementById('status').textContent = '0 passende Angebote';
         list.innerHTML = `<div class="text-center text-slate-400 py-10 bg-slate-900/40 border border-dashed border-slate-800 rounded-2xl">Keine Filamente für diese Filter gefunden.</div>`;
-        document.getElementById('loadMoreBtn').classList.add('hidden');
+        loadMoreBtn.classList.add('hidden');
         return;
       }
 
-      list.innerHTML = filtered.slice(0, displayLimit).map(item => {
-        const id = item.id || `${item.brand}_${item.name}_${item.color}`;
-        const isFav = favorites.has(id);
-        const priceKg = typeof item.price_per_kg === 'number' ? item.price_per_kg.toFixed(2) : '?';
-        const priceColor = getPriceClass(item.price_per_kg);
-        const price = typeof item.price === 'number' ? item.price.toFixed(2) : '?';
-        const basePriceKg = typeof item.base_price_per_kg === 'number' ? item.base_price_per_kg.toFixed(2) : null;
-        const discountPct = getDiscountPct(item);
-        const weightLabel = item.weight_g >= 1000 ? `${(item.weight_g / 1000).toFixed(item.weight_g % 1000 === 0 ? 0 : 1)} kg` : `${item.weight_g} g`;
-        const safeId = id.replace(/'/g, "\\'");
-        const shareText = `${item.brand} ${item.name} (${item.color}) – ${priceKg} €/kg (${item.shop}): ${item.url}`.replace(/'/g, "\\'");
-        const dotColor = detectColorDot(item.color);
-        const isUs = (item.shop || '').includes('US→EUR');
-        const isBulk = !!item.is_bulk_price;
-        const isBundle = !isBulk && isMultiPack(item);
+      // Merkliste nach Shop gruppiert anzeigen
+      if (showFavsOnly) {
+        const groups = {};
+        filtered.forEach(item => {
+          const shop = item.shop || 'Unbekannter Shop';
+          if (!groups[shop]) groups[shop] = [];
+          groups[shop].push(item);
+        });
+        const shopNames = Object.keys(groups).sort();
+        document.getElementById('status').textContent =
+          `${filtered.length} gemerkte Spulen in ${shopNames.length} ${shopNames.length === 1 ? 'Shop' : 'Shops'}`;
 
-        return `
-        <a href="${item.url || '#'}" target="_blank"
-           class="block bg-slate-900/90 border border-slate-800 hover:border-emerald-500/60 active:scale-[0.99] rounded-2xl p-3.5 transition">
-          <div class="flex justify-between items-start gap-3">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 mb-0.5">
-                <span class="text-slate-200 font-semibold">${item.brand || ''}</span>
-                <span>•</span>
-                <span class="text-emerald-300/90">${item.material || ''}</span>
-                <span>•</span>
-                <span>${item.spool_type || ''}</span>
-              </div>
-              <div class="font-semibold text-sm sm:text-base text-slate-100 leading-snug truncate">${highlightText(item.name || '', rawQuery)}</div>
-              <div class="flex items-center gap-1.5 text-xs text-slate-400 truncate mt-0.5">
-                ${dotColor ? `<span class="inline-block w-2.5 h-2.5 rounded-full border border-slate-600 shrink-0" style="background:${dotColor}"></span>` : ''}
-                <span class="truncate">${highlightText(item.color || '', rawQuery)}</span>
-              </div>
-            </div>
-            <div class="text-right shrink-0 flex flex-col items-end">
-              <div class="flex items-baseline gap-1.5">
-                ${basePriceKg ? `<span class="text-xs text-slate-500 line-through">${basePriceKg} €</span>` : ''}
-                <span class="text-lg font-extrabold ${priceColor} leading-none">${priceKg} <span class="text-xs font-semibold opacity-80">€/kg</span></span>
-              </div>
-              <div class="text-[11px] text-slate-400 mt-1">${price} € · ${weightLabel}</div>
-            </div>
-          </div>
-          <div class="mt-2.5 flex items-center justify-between gap-2">
-            <div class="flex flex-wrap gap-1.5 text-[10px] font-medium">
-              <span class="px-2 py-0.5 rounded-md ${isUs ? 'bg-indigo-950/80 text-indigo-300 border border-indigo-800/60' : 'bg-slate-800 text-slate-300'}">${item.shop || ''}</span>
-              ${discountPct > 0 ? `<span class="bg-rose-950/90 text-rose-300 border border-rose-700/60 px-2 py-0.5 rounded-md font-bold">-${discountPct}%</span>` : ''}
-              ${isBulk ? '<span class="bg-amber-950/80 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md">Ab-Preis (Bulk)</span>' : ''}
-              ${isBundle ? '<span class="bg-violet-950/80 text-violet-300 border border-violet-800/60 px-2 py-0.5 rounded-md">Bundle</span>' : ''}
-              ${item.ams_compatible ? '<span class="bg-emerald-950/80 text-emerald-300 border border-emerald-800/60 px-2 py-0.5 rounded-md">AMS</span>' : ''}
-              ${item.available === false ? '<span class="bg-amber-950/70 text-amber-300 border border-amber-800/60 px-2 py-0.5 rounded-md">Ausverkauft</span>' : ''}
-            </div>
-            <div class="flex items-center gap-1">
-              <button onclick="copyShare('${shareText}', event)" title="Link kopieren"
-                class="text-xs leading-none px-1.5 py-1 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-slate-800 transition">
-                📋
-              </button>
-              <button onclick="toggleFavorite('${safeId}', event)" title="Merken"
-                class="text-base leading-none px-1.5 py-0.5 rounded-lg hover:bg-slate-800 transition ${isFav ? 'text-rose-400' : 'text-slate-500'}">
-                ${isFav ? '♥' : '♡'}
-              </button>
-            </div>
-          </div>
-        </a>
-      `;
-      }).join('');
+        list.innerHTML = shopNames.map(shop => {
+          const items = groups[shop];
+          const subtotal = items.reduce((s, i) => s + (i.price || 0), 0);
+          const limit = FREE_SHIPPING_LIMITS[shop];
+          let shipNote = '';
+          if (limit) {
+            shipNote = subtotal >= limit
+              ? `<span class="text-emerald-400">✓ Freiversand wahrscheinlich erreicht (ab ca. ${limit} €)</span>`
+              : `<span class="text-amber-300">Noch ca. ${(limit - subtotal).toFixed(2)} € bis Freiversand (${limit} €)</span>`;
+          }
 
-      const loadMoreBtn = document.getElementById('loadMoreBtn');
+          return `
+            <div class="bg-slate-900/40 border border-slate-800 rounded-2xl p-2.5 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2 px-1.5 pt-0.5">
+                <div class="text-xs font-bold text-slate-100">
+                  ${shop} <span class="text-slate-400 font-normal">(${items.length})</span>
+                </div>
+                <div class="text-right text-[11px] flex flex-col sm:flex-row sm:items-center sm:gap-2">
+                  ${shipNote}
+                  <span class="font-bold text-emerald-300">Zwischensumme: ${subtotal.toFixed(2)} €</span>
+                </div>
+              </div>
+              <div class="space-y-2">
+                ${items.map(item => buildCardHtml(item, rawQuery)).join('')}
+              </div>
+            </div>
+          `;
+        }).join('');
+        loadMoreBtn.classList.add('hidden');
+        return;
+      }
+
+      document.getElementById('status').textContent =
+        `${Math.min(displayLimit, filtered.length)} von ${filtered.length} passenden Angeboten`;
+
+      list.innerHTML = filtered.slice(0, displayLimit).map(item => buildCardHtml(item, rawQuery)).join('');
+
       if (filtered.length > displayLimit) {
         loadMoreBtn.classList.remove('hidden');
         loadMoreBtn.textContent = `Mehr laden (${filtered.length - displayLimit} weitere)`;
