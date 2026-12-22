@@ -34,6 +34,13 @@ SHOPIFY_STORES = [
         "brand_label": "Eryone",
         "default_ams": False,
     },
+    {
+        "shop_name": "Polymaker (US→EUR)",
+        "base_url": "https://shop.polymaker.com",
+        "brand_label": "Polymaker",
+        "default_ams": False,
+        "is_usd": True,
+    },
 ]
 
 HEADERS = {
@@ -115,7 +122,9 @@ def clean_bambu_title(raw_text):
   return cleaned
 
 
-def fetch_shopify_products(shop_name, base_url, brand_label, default_ams=True):
+def fetch_shopify_products(
+    shop_name, base_url, brand_label, default_ams=True, is_usd=False
+):
   results = []
   page = 1
   max_pages = 5
@@ -166,6 +175,9 @@ def fetch_shopify_products(shop_name, base_url, brand_label, default_ams=True):
         price = float(price_str)
         if price <= 0.5:
           continue
+
+        if is_usd:
+          price = round(price * USD_TO_EUR, 2)
 
         variant_title = variant.get("title", "")
         available = variant.get("available", True)
@@ -338,6 +350,7 @@ if __name__ == "__main__":
             store["base_url"],
             store["brand_label"],
             store["default_ams"],
+            store.get("is_usd", False),
         )
     )
 
