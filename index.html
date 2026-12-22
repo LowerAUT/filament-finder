@@ -13,25 +13,33 @@
       <p class="text-sm text-slate-400" id="status">Lade Daten...</p>
     </header>
 
-    <!-- Filter -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+    <!-- Filters -->
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
       <input id="search" type="text" placeholder="Suche (Farbe, Name)..."
         class="col-span-2 sm:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-400">
-      <select id="materialFilter" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+
+      <select id="brandFilter" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-400">
+        <option value="">Alle Marken</option>
+      </select>
+
+      <select id="materialFilter" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-400">
         <option value="">Alle Materialien</option>
         <option value="PLA">PLA</option>
         <option value="PETG">PETG</option>
         <option value="ABS">ABS</option>
         <option value="ASA">ASA</option>
         <option value="TPU">TPU</option>
+        <option value="PA">PA</option>
+        <option value="PC">PC</option>
       </select>
-      <label class="flex items-center gap-2 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm cursor-pointer">
+
+      <label class="col-span-2 sm:col-span-1 flex items-center justify-center sm:justify-start gap-2 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm cursor-pointer">
         <input id="amsOnly" type="checkbox" class="accent-emerald-400">
         <span>Nur AMS</span>
       </label>
     </div>
 
-    <!-- Liste -->
+    <!-- Results List -->
     <div id="list" class="space-y-3"></div>
   </div>
 
@@ -42,52 +50,27 @@
       try {
         const res = await fetch('filaments.json');
         allData = await res.json();
-        document.getElementById('status').textContent = `${allData.length} Angebote geladen`;
+        populateBrandFilter();
         render();
       } catch (e) {
         document.getElementById('status').textContent = 'Fehler beim Laden der filaments.json';
       }
     }
 
-    function render() {
-      const q = document.getElementById('search').value.toLowerCase();
-      const mat = document.getElementById('materialFilter').value;
-      const amsOnly = document.getElementById('amsOnly').checked;
-
-      const filtered = allData.filter(item => {
-        if (mat && item.material !== mat) return false;
-        if (amsOnly && !item.ams_compatible) return false;
-        if (q && !`${item.brand} ${item.name} ${item.color}`.toLowerCase().includes(q)) return false;
-        return true;
+    function populateBrandFilter() {
+      const brandSelect = document.getElementById('brandFilter');
+      // Extract unique brand names and sort alphabetically
+      const brands = [...new Set(allData.map(item => item.brand))].sort();
+      brands.forEach(brand => {
+        const opt = document.createElement('option');
+        opt.value = brand;
+        opt.textContent = brand;
+        brandSelect.appendChild(opt);
       });
-
-      const list = document.getElementById('list');
-      list.innerHTML = filtered.slice(0, 100).map(item => `
-        <a href="${item.url}" target="_blank"
-           class="block bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-xl p-4 transition">
-          <div class="flex justify-between items-start gap-2">
-            <div>
-              <div class="text-xs text-slate-400">${item.brand} • ${item.material} • ${item.spool_type}</div>
-              <div class="font-semibold text-base">${item.name}</div>
-              <div class="text-sm text-slate-300">${item.color}</div>
-            </div>
-            <div class="text-right shrink-0">
-              <div class="text-lg font-bold text-emerald-400">${item.price_per_kg.toFixed(2)} €/kg</div>
-              <div class="text-xs text-slate-400">${item.price.toFixed(2)} € (${item.weight_g}g)</div>
-            </div>
-          </div>
-          <div class="mt-2 flex gap-2 text-xs">
-            <span class="bg-slate-800 px-2 py-0.5 rounded">${item.shop}</span>
-            ${item.ams_compatible ? '<span class="bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded">AMS</span>' : ''}
-          </div>
-        </a>
-      `).join('');
     }
 
-    document.getElementById('search').addEventListener('input', render);
-    document.getElementById('materialFilter').addEventListener('change', render);
-    document.getElementById('amsOnly').addEventListener('change', render);
-    loadData();
-  </script>
-</body>
-</html>
+    function render() {
+      const q = document.getElementById('search').value.toLowerCase();
+      const brand = document.getElementById('brandFilter').value;
+      const mat = document.getElementById('materialFilter').value;
+      const amsOnly = document.getElementById('amsOnly').checked;
