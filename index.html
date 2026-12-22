@@ -9,6 +9,7 @@
   <link rel="manifest" href="manifest.json">
   <title>Filament Radar (P1S)</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <style>
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -26,27 +27,51 @@
         </h1>
         <p class="text-[11px] text-slate-400" id="updatedInfo">Lade Daten...</p>
       </div>
-      <button id="favTabBtn" class="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border border-slate-700 bg-slate-900 hover:border-rose-500/60 transition">
-        <span id="favTabIcon">♡</span>
-        <span>Merkliste</span>
-        <span id="favCount" class="bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded-full text-[10px]">0</span>
-      </button>
+      <div class="flex items-center gap-1.5">
+        <button id="historyToggleBtn" title="Preistrend anzeigen" class="text-xs font-medium px-2.5 py-1.5 rounded-full border border-slate-700 bg-slate-900 hover:border-emerald-500/60 transition">
+          📈 Trend
+        </button>
+        <button id="favTabBtn" class="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border border-slate-700 bg-slate-900 hover:border-rose-500/60 transition">
+          <span id="favTabIcon">♡</span>
+          <span>Merkliste</span>
+          <span id="favCount" class="bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded-full text-[10px]">0</span>
+        </button>
+      </div>
     </div>
   </header>
 
   <main class="max-w-3xl mx-auto px-4 pt-4">
-    <!-- Merklisten-Summenleiste (nur sichtbar im Merklisten-Modus) -->
+    <!-- Aufklappbares Preistrend-Diagramm -->
+    <section id="historyPanel" class="hidden mb-4 bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Täglicher Bestpreis (1 Spule, €/kg)</h2>
+        <span class="text-[10px] text-slate-400" id="historyInfo">Lade Verlauf...</span>
+      </div>
+      <div class="h-44 w-full">
+        <canvas id="historyChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Merklisten-Summenleiste + Export -->
     <div id="favSummaryBar" class="hidden mb-4 bg-rose-950/30 border border-rose-500/30 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2.5 flex-wrap">
         <span class="font-bold text-rose-200" id="favSumCount">0 Spulen</span>
-        <span class="text-slate-400">•</span>
+        <span class="text-slate-500">•</span>
         <span class="text-slate-200">Ø <strong class="text-emerald-300" id="favSumAvg">-</strong> €/kg</span>
-        <span class="text-slate-400">•</span>
+        <span class="text-slate-500">•</span>
         <span class="text-slate-200">Gesamt: <strong class="text-white" id="favSumTotal">-</strong> €</span>
       </div>
-      <button id="clearFavsBtn" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/80 border border-rose-500/30 text-rose-300 hover:bg-rose-950 transition">
-        Merkliste leeren
-      </button>
+      <div class="flex items-center gap-1.5">
+        <button id="exportTextBtn" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700 text-slate-200 hover:border-emerald-400 transition">
+          📋 Kopieren
+        </button>
+        <button id="exportCsvBtn" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700 text-emerald-300 hover:border-emerald-400 transition">
+          ⬇ CSV
+        </button>
+        <button id="clearFavsBtn" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/90 border border-rose-500/30 text-rose-300 hover:bg-rose-950 transition">
+          Leeren
+        </button>
+      </div>
     </div>
 
     <!-- Stats Bar -->
@@ -178,7 +203,7 @@
 
   <!-- Toast Notification -->
   <div id="toast" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-40 bg-emerald-500 text-slate-950 text-xs font-bold px-4 py-2 rounded-full shadow-lg transition">
-    Link kopiert!
+    Erledigt!
   </div>
 
   <!-- Scroll to Top Button -->
@@ -189,11 +214,13 @@
 
   <script>
     let allData = [];
+    let currentFiltered = [];
     let favorites = new Set(JSON.parse(localStorage.getItem('filament_favs') || '[]'));
     let showFavsOnly = false;
     let selectedMaterial = '';
     let selectedColor = '';
     let displayLimit = 60;
+    let historyChartInstance = null;
 
     function getDiscountPct(item) {
       if (typeof item.base_price_per_kg === 'number' && typeof item.price_per_kg === 'number' && item.base_price_per_kg > item.price_per_kg) {
@@ -269,7 +296,93 @@
     function copyShare(text, event) {
       event.preventDefault();
       event.stopPropagation();
-      navigator.clipboard?.writeText(text).then(() => showToast('In Zwischenablage kopiert!'));
+      navigator.clipboard?.writeText(text).then(() => showToast('Link kopiert!'));
+    }
+
+    function getFavoriteItems() {
+      return allData.filter(item => favorites.has(item.id || `${item.brand}_${item.name}_${item.color}`));
+    }
+
+    function exportFavoritesText() {
+      const items = getFavoriteItems();
+      if (!items.length) return;
+      const total = items.reduce((s, i) => s + (i.price || 0), 0);
+      const lines = items.map(i =>
+        `• ${i.brand} ${i.name} (${i.color}) – ${i.price.toFixed(2)} € (${i.price_per_kg.toFixed(2)} €/kg) [${i.shop}]\n  ${i.url}`
+      );
+      const text = `Filament-Merkliste (${items.length} Spulen · Gesamt: ${total.toFixed(2)} €):\n\n` + lines.join('\n\n');
+      navigator.clipboard?.writeText(text).then(() => showToast('Merkliste kopiert!'));
+    }
+
+    function exportFavoritesCsv() {
+      const items = getFavoriteItems();
+      if (!items.length) return;
+      const header = ['Marke', 'Material', 'Name', 'Farbe', 'Spule', 'Gewicht_g', 'Preis_EUR', 'Preis_pro_kg_EUR', 'Shop', 'URL'];
+      const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = items.map(i => [
+        i.brand, i.material, i.name, i.color, i.spool_type, i.weight_g,
+        (i.price || 0).toFixed(2).replace('.', ','),
+        (i.price_per_kg || 0).toFixed(2).replace('.', ','),
+        i.shop, i.url
+      ].map(esc).join(';'));
+      const csv = '\uFEFF' + [header.join(';'), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `filament-merkliste-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      showToast('CSV heruntergeladen!');
+    }
+
+    async function loadPriceHistory() {
+      const info = document.getElementById('historyInfo');
+      try {
+        const res = await fetch('price_history.json?t=' + Date.now());
+        if (!res.ok) throw new Error('Noch keine Verlaufsdaten');
+        const history = await res.json();
+        if (!Array.isArray(history) || history.length === 0) throw new Error('Noch keine Verlaufsdaten');
+
+        info.textContent = `${history.length} ${history.length === 1 ? 'Tag' : 'Tage'} erfasst`;
+        const labels = history.map(h => h.date.slice(5)); // MM-DD
+        const series = [
+          { key: 'PLA', color: '#34d399' },
+          { key: 'PETG', color: '#38bdf8' },
+          { key: 'ABS', color: '#fbbf24' },
+          { key: 'ASA', color: '#f472b6' },
+          { key: 'TPU', color: '#a78bfa' }
+        ];
+
+        const ctx = document.getElementById('historyChart').getContext('2d');
+        if (historyChartInstance) historyChartInstance.destroy();
+        historyChartInstance = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: series.map(s => ({
+              label: s.key,
+              data: history.map(h => h[s.key]),
+              borderColor: s.color,
+              backgroundColor: s.color,
+              tension: 0.25,
+              borderWidth: 2,
+              pointRadius: history.length < 15 ? 3 : 1
+            }))
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 10 } } }
+            },
+            scales: {
+              x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.1)' } },
+              y: { ticks: { color: '#94a3b8', font: { size: 10 }, callback: v => v + ' €' }, grid: { color: 'rgba(148,163,184,0.1)' } }
+            }
+          }
+        });
+      } catch (e) {
+        info.textContent = 'Lädt ab dem nächsten Scraper-Lauf';
+      }
     }
 
     async function loadData() {
@@ -399,7 +512,8 @@
         return 0;
       });
 
-      // Stats
+      currentFiltered = filtered;
+
       document.getElementById('statCount').textContent = filtered.length.toLocaleString('de-DE');
       if (filtered.length > 0) {
         const pricesKg = filtered.map(i => i.price_per_kg).filter(p => typeof p === 'number');
@@ -412,7 +526,6 @@
         document.getElementById('statAvg').textContent = '-';
       }
 
-      // Merklisten-Summe
       if (showFavsOnly) {
         const total = filtered.reduce((s, i) => s + (i.price || 0), 0);
         const avgFav = filtered.length ? filtered.reduce((s, i) => s + (i.price_per_kg || 0), 0) / filtered.length : 0;
@@ -531,12 +644,23 @@
       });
     });
 
+    document.getElementById('historyToggleBtn').addEventListener('click', () => {
+      const panel = document.getElementById('historyPanel');
+      panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) {
+        loadPriceHistory();
+      }
+    });
+
     document.getElementById('favTabBtn').addEventListener('click', () => {
       showFavsOnly = !showFavsOnly;
       displayLimit = 60;
       updateFavUI();
       render();
     });
+
+    document.getElementById('exportTextBtn').addEventListener('click', exportFavoritesText);
+    document.getElementById('exportCsvBtn').addEventListener('click', exportFavoritesCsv);
 
     document.getElementById('clearFavsBtn').addEventListener('click', () => {
       if (confirm('Wirklich alle gespeicherten Filamente aus der Merkliste entfernen?')) {
